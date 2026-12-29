@@ -15,7 +15,7 @@ WORKDIR /app
 
 LABEL org.opencontainers.image.title="JLPT Atlas" \
       org.opencontainers.image.description="JLPT kanji and vocabulary practice with optional Claude quizzes" \
-      org.opencontainers.image.source="https://github.com/mdaninas/Kanji-JLPT-Practice" \
+      org.opencontainers.image.source="https://github.com/mdaninas/kanji-atlas" \
       org.opencontainers.image.licenses="MIT"
 
 ENV NODE_ENV=production \
