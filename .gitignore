@@ -5,6 +5,8 @@ coverage/
 .env
 .env.*
 !.env.example
+*.pem
+*.key
 .vercel/
 .ipynb_checkpoints/
 __pycache__/

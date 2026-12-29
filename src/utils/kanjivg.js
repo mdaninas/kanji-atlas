@@ -4,6 +4,8 @@ const BREAKDOWN_CACHE_KEY = 'kanjiApp:kanjiBreakdownCache';
 const LEGACY_BREAKDOWN_CACHE_KEY = 'kanjiBreakdownCache';
 const BREAKDOWN_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
+const FETCH_TIMEOUT_MS = 15_000;
+
 const svgTextCache = new Map();
 
 const UNSAFE_TAG_NAMES = new Set([
@@ -64,7 +66,9 @@ export async function fetchKanjiSvgText(character) {
   const cached = svgTextCache.get(character);
   if (cached) return cached;
 
-  const response = await fetch(`${CDN_BASE}/${unicodeFileName(character)}`);
+  const response = await fetch(`${CDN_BASE}/${unicodeFileName(character)}`, {
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const text = await response.text();
   svgTextCache.set(character, text);

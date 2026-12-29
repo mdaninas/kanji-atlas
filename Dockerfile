@@ -25,7 +25,7 @@ ENV NODE_ENV=production \
 
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-COPY package.json LICENSE ./
+COPY package.json vercel.json LICENSE ./
 COPY server/*.js ./server/
 COPY src/languages.js src/quizModels.js src/quizReadings.js src/quizTypes.js ./src/
 COPY src/utils/csv.js ./src/utils/

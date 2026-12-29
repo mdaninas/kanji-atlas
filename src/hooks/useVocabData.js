@@ -24,7 +24,8 @@ export function useVocabData(language, activeLevelValues) {
     let cancelled = false;
     setFailedLoad(null);
 
-    Promise.all(
+    // One level that fails must not hide the others
+    Promise.allSettled(
       missingLevels.map((levelValue) => {
         const level = LEVEL_BY_VALUE[levelValue];
         return level.loadVocab(language).then((module) => [
@@ -33,15 +34,16 @@ export function useVocabData(language, activeLevelValues) {
         ]);
       }),
     )
-      .then((entries) => {
+      .then((results) => {
         if (cancelled) return;
+        const entries = results.filter(({ status }) => status === 'fulfilled').map(({ value }) => value);
+        if (entries.length < results.length) setFailedLoad({ language, missingLevels });
+        // Without anything new, an update would only start the same failing load again
+        if (entries.length === 0) return;
         setVocabByLanguage((current) => ({
           ...current,
           [language]: { ...current[language], ...Object.fromEntries(entries) },
         }));
-      })
-      .catch(() => {
-        if (!cancelled) setFailedLoad({ language, missingLevels });
       });
 
     return () => { cancelled = true; };

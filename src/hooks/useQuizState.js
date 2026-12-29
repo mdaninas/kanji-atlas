@@ -33,6 +33,8 @@ function saveSession(session) {
   }
 }
 
+export const clearSavedQuizSession = () => saveSession(null);
+
 /** Owns one quiz from vocabulary draw to answers, so it outlives the dialog that shows it. */
 export function useQuizState({
   isOpen,
@@ -93,6 +95,8 @@ export function useQuizState({
           savedAt: Date.now(),
         }
       : null);
+    // Everything else in the session changes together with one of these
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readingQuiz, quizAnswers, activeQuestionIndex]);
 
   // Opening the dialog is how a finished or failed quiz gets noticed
@@ -263,6 +267,8 @@ export function useQuizState({
       onRecordQuizResults(questions, quizAnswers);
       if (!isReviewMode && onRecordSession) onRecordSession(questions, quizAnswers);
     }
+    // Runs once per finished quiz; the callbacks are new on every render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allAnswered, isReviewMode]);
 
   return {

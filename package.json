@@ -1,5 +1,5 @@
 {
-  "name": "kanji-jlpt-practice",
+  "name": "kanji-atlas",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -14,9 +14,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "lint": "eslint src server scripts",
+    "lint": "eslint src server scripts --max-warnings 0",
     "eval:quiz": "node scripts/eval-quiz.mjs",
     "data:validate": "node scripts/build-data.mjs",
+    "data:trim": "node scripts/build-data.mjs --write",
     "data:fill-n2-en": "node scripts/fill-n2-english.mjs",
     "icons:png": "node scripts/generate-png-icons.mjs"
   },

@@ -17,7 +17,6 @@ describe('daily quiz quota', () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
     vi.stubEnv('VERCEL', undefined);
     vi.stubEnv('UPSTASH_REDIS_REST_URL', undefined);
-    vi.stubEnv('TURNSTILE_SECRET_KEY', undefined);
     create.mockReset();
     create.mockResolvedValue({
       stop_reason: 'end_turn',
@@ -32,9 +31,9 @@ describe('daily quiz quota', () => {
   function post(deck, ip) {
     return app.request('/api/generate-reading-quiz', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-real-ip': ip },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ deck }),
-    });
+    }, { incoming: { socket: { remoteAddress: ip } } });
   }
 
   it('spends the quota only on requests that reach Claude', async () => {
@@ -63,5 +62,13 @@ describe('daily quiz quota', () => {
     expect(blocked.status).toBe(429);
     expect((await blocked.json()).code).toBe('personal_limit_exceeded');
     expect((await post(validDeck, '6.6.6.6')).status).toBe(200);
+  });
+
+  it('turns quizzes off when the limit is 0', async () => {
+    vi.resetModules();
+    vi.stubEnv('QUIZ_DAILY_LIMIT', '0');
+    ({ app } = await import('../app.js'));
+    expect((await post(validDeck, '7.7.7.7')).status).toBe(429);
+    expect(create).not.toHaveBeenCalled();
   });
 });

@@ -61,11 +61,26 @@ export function useStory({ t, language, model, studySet }) {
     setAnswers((current) => (current[questionId] ? current : { ...current, [questionId]: label }));
   }, []);
 
+  const clear = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setSaved(null);
+    setAnswers({});
+    setError('');
+    setIsLoading(false);
+    try {
+      localStorage.removeItem(STORAGE_KEYS.story);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
   return {
     story: saved?.key === deckKey ? saved.story : null,
     answers,
     answer,
     generate,
+    clear,
     isLoading,
     error,
   };

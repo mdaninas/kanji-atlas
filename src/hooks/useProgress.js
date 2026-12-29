@@ -5,12 +5,25 @@ import { LEGACY_KEYS, migrateStorageKey, STORAGE_KEYS } from '../storageKeys.js'
 const STORAGE_KEY = STORAGE_KEYS.progress;
 const CURRENT_SCHEMA_VERSION = 1;
 
+const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const toCount = (value) => Math.max(0, Math.floor(Number(value)) || 0);
+
+/** Keep only usable entries, so a damaged or hand-edited file cannot break the schedule. */
+export function normalizeProgress(raw) {
+  if (!isRecord(raw)) return {};
+  return Object.fromEntries(
+    Object.entries(raw).filter(([, entry]) => isRecord(entry)).map(([character, entry]) => [character, {
+      level: Math.min(toCount(entry.level), SRS_INTERVALS_DAYS.length - 1),
+      correct: toCount(entry.correct),
+      incorrect: toCount(entry.incorrect),
+      ...(Number.isFinite(entry.lastSeen) && { lastSeen: entry.lastSeen }),
+      ...(Number.isFinite(entry.nextReview) && { nextReview: entry.nextReview }),
+    }]),
+  );
+}
+
 function parseProgress(raw) {
-  if (!raw || typeof raw !== 'object') return {};
-  if (raw.schemaVersion === CURRENT_SCHEMA_VERSION) {
-    return raw.data && typeof raw.data === 'object' ? raw.data : {};
-  }
-  return raw;
+  return normalizeProgress(raw?.schemaVersion === CURRENT_SCHEMA_VERSION ? raw.data : raw);
 }
 
 function load() {
@@ -179,7 +192,7 @@ export function useProgress() {
   );
 
   const replaceProgress = useCallback((next) => {
-    setProgress(next && typeof next === 'object' ? next : {});
+    setProgress(normalizeProgress(next));
   }, []);
 
   return {

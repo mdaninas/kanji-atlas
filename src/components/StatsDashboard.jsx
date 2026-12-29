@@ -1,8 +1,16 @@
 import { useRef, useState } from 'react';
 import { LEVELS } from '../constants.js';
 import { useFocusTrap } from '../hooks/useFocusTrap.js';
+import { normalizeProgress } from '../hooks/useProgress.js';
 import { getDisplayStreak } from '../hooks/useStudyStats.js';
 import { Icon } from './Icon.jsx';
+
+const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+function isProgressExport(value) {
+  if (!isRecord(value) || value.schemaVersion !== 1 || !isRecord(value.progress) || !isRecord(value.stats)) return false;
+  return Object.keys(normalizeProgress(value.progress)).length === Object.keys(value.progress).length;
+}
 
 export function StatsDashboard({
   t,
@@ -48,13 +56,7 @@ export function StatsDashboard({
         setImportError(t('statsImportError'));
         return;
       }
-      if (
-        !parsed
-        || typeof parsed !== 'object'
-        || parsed.schemaVersion !== 1
-        || typeof parsed.progress !== 'object'
-        || typeof parsed.stats !== 'object'
-      ) {
+      if (!isProgressExport(parsed)) {
         setImportError(t('statsImportError'));
         return;
       }

@@ -4,7 +4,7 @@
 //
 //   npm run eval:quiz                                  show the plan, spend nothing
 //   npm run eval:quiz -- --yes                         reading quiz with the default model
-//   npm run eval:quiz -- --yes --type=context --model=claude-sonnet-5-6
+//   npm run eval:quiz -- --yes --type=context --model=claude-haiku-5-5
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -26,9 +26,9 @@ function post(path, body) {
   address += 1;
   return app.request(path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-real-ip': `9.9.9.${address}` },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-  });
+  }, { incoming: { socket: { remoteAddress: `9.9.9.${address}` } } });
 }
 
 beforeEach(() => {

@@ -3,19 +3,32 @@ import { Redis } from '@upstash/redis';
 
 export const MAX_REQUESTS = 10;
 export const WINDOW_SECONDS = 60;
-// How often each kind of request may run per day, for everyone together and for one visitor.
-// Quizzes and stories cost about the same, so they share a quota.
-export const DAILY_LIMITS = {
-  quiz: {
-    global: Number(process.env.QUIZ_DAILY_LIMIT || 100),
-    personal: Number(process.env.QUIZ_DAILY_LIMIT_PER_PERSON || 20),
-  },
-  explain: {
-    global: Number(process.env.EXPLAIN_DAILY_LIMIT || 200),
-    personal: Number(process.env.EXPLAIN_DAILY_LIMIT_PER_PERSON || 40),
-  },
-  report: { global: 300, personal: 20 },
-};
+function readLimit(name, fallback) {
+  const value = process.env[name]?.trim();
+  if (!value) return fallback;
+  if (/^\d+$/.test(value)) return Number(value);
+  console.warn(`${name} must be a whole number. Using ${fallback}.`);
+  return fallback;
+}
+
+/**
+ * How often each kind of request may run per day, for everyone together and for one visitor.
+ * Quizzes and stories cost about the same, so they share a quota. Read on first use, after
+ * the local .env file is loaded.
+ */
+export function readDailyLimits() {
+  return {
+    quiz: {
+      global: readLimit('QUIZ_DAILY_LIMIT', 100),
+      personal: readLimit('QUIZ_DAILY_LIMIT_PER_PERSON', 20),
+    },
+    explain: {
+      global: readLimit('EXPLAIN_DAILY_LIMIT', 200),
+      personal: readLimit('EXPLAIN_DAILY_LIMIT_PER_PERSON', 40),
+    },
+    report: { global: 300, personal: 20 },
+  };
+}
 const MAX_REPORTS = 500;
 const REPORTS_KEY = 'jlpt-kanji-reports';
 
@@ -85,7 +98,13 @@ function secondsUntil(resetMs) {
   return Math.max(1, Math.ceil((resetMs - Date.now()) / 1000));
 }
 
-function buildUpstashBackend(url, token) {
+/** The library lets a request pass when Redis does not answer in time. Spending money needs a real answer. */
+function requireAnswer(result) {
+  if (result.reason === 'timeout') throw new Error('Upstash did not answer in time.');
+  return result;
+}
+
+function buildUpstashBackend(url, token, dailyLimits) {
   const redis = new Redis({ url, token });
   const perIp = new Ratelimit({
     redis,
@@ -93,15 +112,15 @@ function buildUpstashBackend(url, token) {
     analytics: false,
     prefix: 'jlpt-kanji-quiz',
   });
-  const daily = Object.fromEntries(Object.entries(DAILY_LIMITS).map(([kind, limits]) => [kind, {
+  const daily = Object.fromEntries(Object.entries(dailyLimits).map(([kind, limits]) => [kind, {
     global: new Ratelimit({
       redis,
-      limiter: Ratelimit.fixedWindow(limits.global, '1 d'),
+      limiter: Ratelimit.fixedWindow(limits.global || 1, '1 d'),
       prefix: `jlpt-kanji-${kind}-global`,
     }),
     personal: new Ratelimit({
       redis,
-      limiter: Ratelimit.fixedWindow(limits.personal, '1 d'),
+      limiter: Ratelimit.fixedWindow(limits.personal || 1, '1 d'),
       prefix: `jlpt-kanji-${kind}-personal`,
     }),
   }]));
@@ -109,7 +128,7 @@ function buildUpstashBackend(url, token) {
   return {
     kind: 'upstash',
     async check(identifier) {
-      const result = await perIp.limit(identifier);
+      const result = requireAnswer(await perIp.limit(identifier));
       return {
         success: result.success,
         limit: result.limit,
@@ -118,7 +137,7 @@ function buildUpstashBackend(url, token) {
       };
     },
     async checkDaily(kind, scope, identifier) {
-      const result = await daily[kind][scope].limit(identifier);
+      const result = requireAnswer(await daily[kind][scope].limit(identifier));
       return {
         success: result.success,
         retryAfter: result.success ? 0 : secondsUntil(result.reset),
@@ -131,13 +150,13 @@ function buildUpstashBackend(url, token) {
   };
 }
 
-function buildMemoryBackend() {
+function buildMemoryBackend(dailyLimits) {
   console.warn(
     'Rate limit running in memory (dev mode). Set UPSTASH_REDIS_REST_URL for production.',
   );
   const limiter = createRateLimiter({ limit: MAX_REQUESTS, windowMs: WINDOW_MS });
   limiter.start();
-  const daily = Object.fromEntries(Object.entries(DAILY_LIMITS).map(([kind, limits]) => [kind, {
+  const daily = Object.fromEntries(Object.entries(dailyLimits).map(([kind, limits]) => [kind, {
     global: createRateLimiter({ limit: limits.global, windowMs: DAY_MS }),
     personal: createRateLimiter({ limit: limits.personal, windowMs: DAY_MS }),
   }]));
@@ -166,7 +185,15 @@ function getBackend() {
   if (backend) return backend;
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-  backend = url && token ? buildUpstashBackend(url, token) : buildMemoryBackend();
+  const dailyLimits = readDailyLimits();
+  const built = url && token ? buildUpstashBackend(url, token, dailyLimits) : buildMemoryBackend(dailyLimits);
+  backend = {
+    ...built,
+    // A limit of 0 turns the feature off
+    checkDaily: async (kind, scope, identifier) => (dailyLimits[kind][scope] === 0
+      ? { success: false, retryAfter: DAY_MS / 1000 }
+      : built.checkDaily(kind, scope, identifier)),
+  };
   return backend;
 }
 

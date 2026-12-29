@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { useProgress } from '../../hooks/useProgress.js';
+import { normalizeProgress, useProgress } from '../../hooks/useProgress.js';
 import { STORAGE_KEYS } from '../../storageKeys.js';
 
 function makeQuestion(id, kanji, answer = 'a') {
@@ -11,6 +11,20 @@ function makeQuestion(id, kanji, answer = 'a') {
     answer,
   };
 }
+
+describe('normalizeProgress', () => {
+  it('repairs damaged values and drops entries that are not records', () => {
+    expect(normalizeProgress({
+      日: { level: 'abc', correct: '5', incorrect: null, nextReview: null },
+      月: { level: 99, correct: 1, incorrect: 0, nextReview: 1000 },
+      火: 5,
+    })).toEqual({
+      日: { level: 0, correct: 5, incorrect: 0 },
+      月: { level: 5, correct: 1, incorrect: 0, nextReview: 1000 },
+    });
+    expect(normalizeProgress([1])).toEqual({});
+  });
+});
 
 describe('useProgress', () => {
   beforeEach(() => {

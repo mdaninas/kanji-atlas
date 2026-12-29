@@ -55,45 +55,29 @@ app.use('*', async (c, next) => {
   );
 });
 
+/** The visitor's address, from a source that the visitor cannot forge. */
 function getClientIp(c) {
-  const vercelForwarded = c.req.header('x-vercel-forwarded-for');
-  if (vercelForwarded) {
-    const first = vercelForwarded.split(',')[0].trim();
-    if (first) {
-      return first;
-    }
+  const forwarded = (c.req.header('x-forwarded-for') || '').split(',').map((ip) => ip.trim()).filter(Boolean);
+  let ip;
+  if (process.env.VERCEL) {
+    // Vercel overwrites these headers
+    ip = c.req.header('x-vercel-forwarded-for')?.split(',')[0].trim() || c.req.header('x-real-ip')?.trim() || forwarded[0];
+  } else if (process.env.TRUST_PROXY === '1') {
+    // The proxy in front of the server adds the address it saw at the end
+    ip = forwarded.at(-1);
   }
-  const realIp = c.req.header('x-real-ip');
-  if (realIp) {
-    const trimmed = realIp.trim();
-    if (trimmed) {
-      return trimmed;
-    }
-  }
-  const forwarded = c.req.header('x-forwarded-for');
-  if (forwarded) {
-    const first = forwarded.split(',')[0].trim();
-    if (first) {
-      return first;
-    }
-  }
-  return 'unknown';
+  return ip || c.env?.incoming?.socket?.remoteAddress || 'unknown';
 }
 
-async function verifyTurnstileToken(token) {
-  const secret = process.env.TURNSTILE_SECRET_KEY;
-  if (!secret) return true;
-  if (!token) return false;
+function isFromOtherSite(c) {
+  const site = c.req.header('sec-fetch-site');
+  if (site) return site !== 'same-origin' && site !== 'none';
+  const origin = c.req.header('origin');
+  if (!origin) return false;
   try {
-    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ secret, response: token }),
-    });
-    const payload = await response.json();
-    return Boolean(payload.success);
+    return new URL(origin).host !== c.req.header('host');
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -202,6 +186,10 @@ app.on(
 );
 
 app.on('POST', LIMITED_PATHS, async (c, next) => {
+  // Otherwise any website could spend the quota through its visitors' browsers
+  if (isFromOtherSite(c)) {
+    return c.json({ code: 'cross_site_request', error: 'Requests from other sites are not allowed.' }, 403);
+  }
   if (isProductionWithoutUpstash()) {
     return c.json(
       {
@@ -297,12 +285,9 @@ function readDeck(body, language) {
 }
 
 /** Every check that must pass before money is spent. Returns the response that blocks, or null. */
-async function blockBeforePaying(c, kind, body) {
+async function blockBeforePaying(c, kind) {
   if (!process.env.ANTHROPIC_API_KEY) {
     return c.json({ code: 'missing_api_key', error: 'ANTHROPIC_API_KEY is not configured.' }, 500);
-  }
-  if (!(await verifyTurnstileToken(body.turnstileToken))) {
-    return c.json({ code: 'bot_verification_failed', error: 'Bot verification failed.' }, 403);
   }
   return blockOverDailyQuota(c, kind);
 }
@@ -350,7 +335,7 @@ app.post('/api/generate-reading-quiz', async (c) => {
     return c.json({ error: 'deck must contain known kanji vocabulary.' }, 400);
   }
 
-  return (await blockBeforePaying(c, 'quiz', body)) || respondWithClaude(c, 'quiz', () => generateKanjiQuiz({
+  return (await blockBeforePaying(c, 'quiz')) || respondWithClaude(c, 'quiz', () => generateKanjiQuiz({
     deck,
     questionType: body.questionType,
     questionCount: Number(body.questionCount || 10),
@@ -369,7 +354,7 @@ app.post('/api/generate-story', async (c) => {
     return c.json({ error: 'deck must contain known kanji vocabulary.' }, 400);
   }
 
-  return (await blockBeforePaying(c, 'quiz', body))
+  return (await blockBeforePaying(c, 'quiz'))
     || respondWithClaude(c, 'story', () => generateStory({ deck, explanationLanguage, model: body.model }));
 });
 
@@ -379,7 +364,7 @@ app.post('/api/explain-answer', async (c) => {
   const missed = readMissedAnswer(body);
   if (!missed) return c.json({ error: 'The answer does not match a known question.' }, 400);
 
-  return (await blockBeforePaying(c, 'explain', body)) || respondWithClaude(c, 'explanation', () => explainAnswer({
+  return (await blockBeforePaying(c, 'explain')) || respondWithClaude(c, 'explanation', () => explainAnswer({
     missed,
     explanationLanguage: body.explanationLanguage,
     model: body.model,

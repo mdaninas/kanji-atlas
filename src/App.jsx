@@ -31,6 +31,7 @@ import {
   sortKanjiList,
   vocabSortForLevels,
 } from './utils.js';
+import { clearSavedQuizSession } from './hooks/useQuizState.js';
 import { withViewTransition } from './viewTransition.js';
 
 import { DeckPanel } from './components/DeckPanel.jsx';
@@ -85,6 +86,7 @@ export default function App() {
   const [quizType, setQuizType] = usePersistedState('kanjiApp:quizType', DEFAULT_QUIZ_TYPE, normalizeQuizType);
   const [showFurigana, setShowFurigana] = usePersistedState('kanjiApp:showFurigana', false, Boolean);
   const [mistakesDeck, setMistakesDeck] = useState(null);
+  const [resetCount, setResetCount] = useState(0);
   const [isStoryOpen, setIsStoryOpen] = useState(false);
   const [isVocabModalOpen, setIsVocabModalOpen] = useState(false);
   const [previewKanjiCharacter, setPreviewKanjiCharacter] = useState('');
@@ -174,13 +176,14 @@ export default function App() {
 
   // Drop selected characters that the collection does not contain
   useEffect(() => {
-    if (isKanjiLoading || allKanji.length === 0) return;
+    // A level that failed to load must not cost the learner their deck
+    if (isKanjiLoading || kanjiError || allKanji.length === 0) return;
     const knownKanji = new Set(allKanji.map((k) => k.character));
     setSelectedKanji((current) => {
       const available = current.filter((character) => knownKanji.has(character));
       return available.length === current.length ? current : available;
     });
-  }, [allKanji, isKanjiLoading, setSelectedKanji]);
+  }, [allKanji, isKanjiLoading, kanjiError, setSelectedKanji]);
 
   useEffect(() => {
     if (selectedKanji.length === 0) setPreviewKanjiCharacter('');
@@ -485,6 +488,7 @@ export default function App() {
       </footer>
 
       <QuizSession
+        key={resetCount}
         isOpen={isVocabModalOpen}
         onOpen={openQuizSetup}
         onClose={() => withViewTransition(() => setIsVocabModalOpen(false))}
@@ -519,6 +523,11 @@ export default function App() {
             replaceProgress({});
             replaceMistakes([]);
             quizCache.clear();
+            storySession.clear();
+            // A new key starts the quiz over without the unfinished one
+            clearSavedQuizSession();
+            setMistakesDeck(null);
+            setResetCount((count) => count + 1);
             setIsStatsOpen(false);
           }}
           onClearQuizCache={() => quizCache.clear()}

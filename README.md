@@ -32,7 +32,19 @@ JLPT Atlas combines a kanji reference, flashcards, and reading practice. Learner
 | **Progress tracking** | Accuracy and daily streaks, stored in the browser with JSON export and import |
 | **Languages** | English, Indonesian, Simplified Chinese, Tagalog, and Vietnamese |
 
-**Built with** React, Vite, Hono, the Claude API, and Upstash Redis. Hosted on Vercel.
+## How it works
+
+The browser app is built with React and Vite. It reads the kanji and vocabulary from static files and keeps all progress in the browser, so everything except the Claude features works without an account or a server.
+
+Quizzes, stories, and answer explanations go through a small Hono API. The API checks each word against the study data, applies the daily limits in Upstash Redis, asks Claude for structured output, and validates the result before it reaches the learner. Vercel hosts both parts, and a Docker image runs them together.
+
+| Folder | Contents |
+| --- | --- |
+| `src/` | React app: components, hooks, and translations |
+| `server/` | Hono API: prompts, validation, and rate limits |
+| `api/` | Vercel entry point for the API |
+| `Data/` | Kanji and vocabulary in each language |
+| `scripts/` | Data tools and the quiz quality check |
 
 ## Getting started
 
@@ -61,6 +73,8 @@ Only the features that use Claude need configuration. See [`.env.example`](.env.
 | Variable | Purpose |
 | --- | --- |
 | `ANTHROPIC_API_KEY` | Required for quizzes, explanations, and stories |
+| `ANTHROPIC_MODEL` | Default Claude model |
+| `ALLOWED_MODELS` | Claude models that learners can choose, separated by commas |
 | `UPSTASH_REDIS_REST_URL` | Redis URL for rate limiting, required on Vercel |
 | `UPSTASH_REDIS_REST_TOKEN` | Redis token for rate limiting, required on Vercel |
 | `QUIZ_DAILY_LIMIT` | Daily quizzes and stories for all visitors together, `100` by default |

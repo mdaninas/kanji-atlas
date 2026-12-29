@@ -163,7 +163,8 @@ function validateVocabFile(filePath) {
   return { errors, warnings, rowCount: records.length, kanaOnlyCount };
 }
 
-function trimKanjiFiles() {
+/** Finds fields the app does not use, and removes them from the files when `write` is set. */
+function trimKanjiFiles(write) {
   const summary = [];
 
   for (const fileName of KANJI_FILES) {
@@ -194,8 +195,9 @@ function trimKanjiFiles() {
       }
     }
 
-    fs.writeFileSync(filePath, `${JSON.stringify(raw)}\n`, 'utf8');
-    const afterBytes = fs.statSync(filePath).size;
+    const trimmedText = `${JSON.stringify(raw)}\n`;
+    if (write && droppedFieldCount > 0) fs.writeFileSync(filePath, trimmedText, 'utf8');
+    const afterBytes = droppedFieldCount > 0 ? Buffer.byteLength(trimmedText) : beforeBytes;
     summary.push({
       fileName,
       status: 'trimmed',
@@ -239,7 +241,18 @@ if (allErrors.length > 0) {
   process.exit(1);
 }
 
-const kanjiSummary = trimKanjiFiles();
+const shouldWrite = process.argv.includes('--write');
+const kanjiSummary = trimKanjiFiles(shouldWrite);
+const kanjiErrors = kanjiSummary.flatMap(({ fileName, status, droppedFields }) => {
+  if (status === 'missing') return [`Missing ${fileName}`];
+  return !shouldWrite && droppedFields > 0
+    ? [`${fileName} has ${droppedFields} unused fields. Run npm run data:trim.`]
+    : [];
+});
+if (kanjiErrors.length > 0) {
+  console.error(kanjiErrors.join('\n'));
+  process.exit(1);
+}
 
 console.log(`Validated ${vocabFiles.length} vocab files (${totalRows.toLocaleString()} rows).`);
 console.log(`Warnings: ${allWarnings.length} (kana-only words in files: ${totalKanaOnly.toLocaleString()}).`);
@@ -255,6 +268,6 @@ const bytesAfter = trimmed.reduce((sum, item) => sum + item.afterBytes, 0);
 const droppedFields = trimmed.reduce((sum, item) => sum + item.droppedFields, 0);
 
 console.log(
-  `Trimmed ${trimmed.length} kanji JSON files (${trimmed.reduce((sum, item) => sum + item.entries, 0).toLocaleString()} entries, dropped ${droppedFields.toLocaleString()} unused fields, ${bytesBefore.toLocaleString()} -> ${bytesAfter.toLocaleString()} bytes).`,
+  `${shouldWrite ? 'Trimmed' : 'Validated'} ${trimmed.length} kanji JSON files (${trimmed.reduce((sum, item) => sum + item.entries, 0).toLocaleString()} entries, dropped ${droppedFields.toLocaleString()} unused fields, ${bytesBefore.toLocaleString()} -> ${bytesAfter.toLocaleString()} bytes).`,
 );
-console.log(`Dropped fields: ${KANJI_DROP_FIELDS.join(', ')}.`);
+if (shouldWrite) console.log(`Dropped fields: ${KANJI_DROP_FIELDS.join(', ')}.`);

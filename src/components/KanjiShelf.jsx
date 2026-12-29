@@ -257,7 +257,15 @@ export function KanjiShelf({
         <Icon name="arrowDown" size={14} />
       </a>
 
-      {loadError && <div className="loadError" role="status">{loadError}</div>}
+      {loadError && (
+        <div className="loadError" role="status">
+          {loadError}{' '}
+          {/* Some browsers remember a failed import until the page reloads */}
+          <button type="button" className="paperButton" onClick={() => window.location.reload()}>
+            {t('reloadPage')}
+          </button>
+        </div>
+      )}
 
       <div
         className="kanjiResults"

@@ -7,7 +7,6 @@ export { LANGUAGES, LANGUAGES as SUPPORTED_LANGUAGES } from './languages.js';
 
 export const MAX_SELECTED_KANJI = 10;
 export const MAX_RANDOM_VOCAB_PER_KANJI = 3;
-export const QUIZ_QUESTION_COUNT = 10;
 export const QUIZ_PROMPT_VERSION = 4;
 
 export { DEFAULT_QUIZ_MODEL, DEFAULT_QUIZ_MODELS, QUIZ_MODELS, isSupportedQuizModel, migrateQuizModelId } from './quizModels.js';
@@ -226,7 +225,8 @@ export const TEXT = {
     statsStreakDays: '{count} hari',
     statsStreakMeta: 'Terbaik {best} · terakhir {last}',
     errorBoundaryTitle: 'Aplikasi bermasalah',
-    errorBoundaryMessage: 'Data lokal mungkin rusak. Reset data lokal untuk melanjutkan.',
+    errorBoundaryMessage: 'Coba muat ulang halaman. Jika masih bermasalah, reset data lokal. Reset akan menghapus progres belajarmu.',
+    reloadPage: 'Muat ulang',
     errorBoundaryReset: 'Reset data lokal',
     statsLastSession: 'Sesi terakhir',
     statsNoData: 'Belum ada data. Selesaikan kuis atau flashcard untuk melihat statistik.',
@@ -257,7 +257,7 @@ export const TEXT = {
     freqBadge: 'Freq #{freq}',
     modelLabel: 'Model',
     modelHint: 'Pilih model akan tersimpan dan dipakai lagi nanti.',
-    modelSonnetLabel: 'Sonnet 5.5 — Balanced',
+    modelSonnetLabel: 'Sonnet 5.6 — Balanced',
     modelOpusLabel: 'Opus 5.5 — Best quality',
     modelHaikuLabel: 'Haiku 5.5 — Fastest',
     primaryNav: 'Navigasi utama',
@@ -281,7 +281,6 @@ export const TEXT = {
     quizTypeWriting: 'Tulisan kanji',
     quizTypeContext: 'Isi kata yang hilang',
     quizTypeSynonym: 'Padanan kata',
-    modelSonnet56Label: 'Sonnet 5.6 — Terbaru',
     quizErrorPersonalLimit: 'Jatah harianmu sudah habis. Coba lagi besok.',
     furiganaShow: 'Tampilkan furigana',
     whyWrong: 'Kenapa jawaban saya salah?',
@@ -439,7 +438,8 @@ export const TEXT = {
     statsStreakDays: '{count} days',
     statsStreakMeta: 'Best {best} · last {last}',
     errorBoundaryTitle: 'Something went wrong',
-    errorBoundaryMessage: 'Local data may be corrupted. Reset local data to continue.',
+    errorBoundaryMessage: 'Try reloading the page. If the problem stays, reset local data. This deletes your study progress.',
+    reloadPage: 'Reload',
     errorBoundaryReset: 'Reset local data',
     statsLastSession: 'Last session',
     statsNoData: 'No data yet. Finish a quiz or flashcards to see statistics.',
@@ -470,7 +470,7 @@ export const TEXT = {
     freqBadge: 'Freq #{freq}',
     modelLabel: 'Model',
     modelHint: 'Your model choice is saved for next time.',
-    modelSonnetLabel: 'Sonnet 5.5 — Balanced',
+    modelSonnetLabel: 'Sonnet 5.6 — Balanced',
     modelOpusLabel: 'Opus 5.5 — Best quality',
     modelHaikuLabel: 'Haiku 5.5 — Fastest',
     primaryNav: 'Primary navigation',
@@ -494,7 +494,6 @@ export const TEXT = {
     quizTypeWriting: 'Kanji spelling',
     quizTypeContext: 'Fill in the blank',
     quizTypeSynonym: 'Similar meaning',
-    modelSonnet56Label: 'Sonnet 5.6 — Newest',
     quizErrorPersonalLimit: 'You have used up your quota for today. Try again tomorrow.',
     furiganaShow: 'Show furigana',
     whyWrong: 'Why was my answer wrong?',

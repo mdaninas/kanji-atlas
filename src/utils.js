@@ -3,7 +3,7 @@ import indonesianKanjiMeanings from '../Data/Kanji/Indonesian/meanings.json' wit
 import tagalogKanjiMeanings from '../Data/Kanji/Tagalog/meanings.json' with { type: 'json' };
 import vietnameseKanjiMeanings from '../Data/Kanji/Vietnamese/meanings.json' with { type: 'json' };
 import { isQuizReading } from './quizReadings.js';
-import { TEXT, LEVEL_LABEL_BY_VALUE, LEVELS, QUIZ_QUESTION_COUNT } from './constants.js';
+import { TEXT, LEVEL_LABEL_BY_VALUE, LEVELS } from './constants.js';
 
 export { parseCsvLine } from './utils/csv.js';
 

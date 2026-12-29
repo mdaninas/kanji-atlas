@@ -58,6 +58,8 @@ export function QuizModal({
     if (!readingQuiz || isReviewMode) return;
     const resumed = activeQuestionIndex > 0 && document.getElementById(`q-${activeQuestion?.id}`);
     (resumed || quizPanelRef.current)?.scrollIntoView({ block: 'start' });
+    // Only a new quiz scrolls; moving between questions must not
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readingQuiz, isReviewMode]);
 
   const [availableModels, setAvailableModels] = useState(DEFAULT_QUIZ_MODELS);
@@ -98,6 +100,13 @@ export function QuizModal({
       const tag = event.target?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
       if (event.key === 'Escape') { onClose(); return; }
+      // A focused button handles its own press, except a choice of the question already answered
+      const button = event.target?.closest?.('button, a');
+      if (button && (event.key === 'Enter' || event.key === ' ')) {
+        const isAnsweredChoice = activeQuestion && quizAnswers[activeQuestion.id]
+          && button.closest('.choiceList') && button.closest(`#q-${activeQuestion.id}`);
+        if (!isAnsweredChoice) return;
+      }
       if (!activeQuestion || quizAnswers[activeQuestion.id]) {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();

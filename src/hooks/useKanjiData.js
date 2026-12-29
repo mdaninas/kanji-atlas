@@ -1,52 +1,33 @@
 import { useEffect, useMemo, useState } from 'react';
-import { LEVEL_BY_VALUE, LEVELS } from '../constants.js';
+import { LEVELS } from '../constants.js';
 import { formatText, normalizeKanji } from '../utils.js';
 
 export function useKanjiData(activeLevelValues, activeLevelLabel, language) {
   const [kanjiByLevel, setKanjiByLevel] = useState({});
   const [isKanjiLoading, setIsKanjiLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const [hasFailed, setHasFailed] = useState(false);
 
   useEffect(() => {
-    const allLevelValues = LEVELS.map((level) => level.value);
-    const missingLevels = allLevelValues.filter((level) => !kanjiByLevel[level]);
-
-    if (missingLevels.length === 0) {
-      setIsKanjiLoading(false);
-      return undefined;
-    }
-
     let cancelled = false;
-    setIsKanjiLoading(true);
-    setLoadError('');
 
-    Promise.all(
-      missingLevels.map((levelValue) => {
-        const level = LEVEL_BY_VALUE[levelValue];
-        return level.loadKanji().then((module) => [
-          levelValue,
-          normalizeKanji(module.default, levelValue),
-        ]);
-      }),
-    )
-      .then((entries) => {
-        if (cancelled) return;
-        setKanjiByLevel((current) => ({
-          ...current,
-          ...Object.fromEntries(entries),
-        }));
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setLoadError(formatText(language, 'kanjiError', { level: activeLevelLabel }));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setIsKanjiLoading(false);
-      });
+    // One level that fails must not hide the others
+    Promise.allSettled(
+      LEVELS.map((level) => level.loadKanji().then((module) => [
+        level.value,
+        normalizeKanji(module.default, level.value),
+      ])),
+    ).then((results) => {
+      if (cancelled) return;
+      const loaded = results.filter(({ status }) => status === 'fulfilled').map(({ value }) => value);
+      setKanjiByLevel(Object.fromEntries(loaded));
+      setHasFailed(loaded.length < results.length);
+      setIsKanjiLoading(false);
+    });
 
     return () => { cancelled = true; };
-  }, [activeLevelValues, activeLevelLabel, kanjiByLevel, language]);
+  }, []);
+
+  const loadError = hasFailed ? formatText(language, 'kanjiError', { level: activeLevelLabel }) : '';
 
   const currentKanji = useMemo(
     () => activeLevelValues.flatMap((level) => kanjiByLevel[level] || []),
