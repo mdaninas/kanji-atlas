@@ -34,7 +34,7 @@ JLPT Atlas combines a kanji reference, flashcards, and reading practice. Learner
 
 ## Getting started
 
-Requires Node.js 20.19 or later in the 20.x series, or 22.12 or later.
+Requires Node.js 22.22.2 or later in the 22.x series, or 24.15 or later.
 
 ```bash
 git clone https://github.com/mdaninas/kanji-atlas.git

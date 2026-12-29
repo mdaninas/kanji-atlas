@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { execSync } from 'node:child_process';
-import { loadDictionary } from '@scriptin/jmdict-simplified-loader';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -82,33 +81,28 @@ async function ensureJmdict() {
   if (!fs.existsSync(JMDICT_FILE)) extractZip();
 }
 
-async function buildLookup() {
+function buildLookup() {
   const byWordReading = new Map();
   const byReading = new Map();
   const byWord = new Map();
 
-  await new Promise((resolve, reject) => {
-    const loader = loadDictionary('jmdict', JMDICT_FILE)
-      .onMetadata(() => {})
-      .onEntry((entry) => {
-        const gloss = pickGloss(entry);
-        if (!gloss) return;
-        entry.kana?.forEach((kana) => {
-          const reading = normalizeReading(kana.text || kana);
-          if (reading) byReading.set(reading, gloss);
-        });
-        entry.kanji?.forEach((kanji) => {
-          const word = kanji.text || kanji;
-          if (!word) return;
-          byWord.set(word, gloss);
-          entry.kana?.forEach((kana) => {
-            const reading = normalizeReading(kana.text || kana);
-            if (reading) byWordReading.set(`${word}\u0000${reading}`, gloss);
-          });
-        });
-      })
-      .onEnd(resolve);
-    loader.parser.on('error', reject);
+  const { words } = JSON.parse(fs.readFileSync(JMDICT_FILE, 'utf8'));
+  words.forEach((entry) => {
+    const gloss = pickGloss(entry);
+    if (!gloss) return;
+    entry.kana?.forEach((kana) => {
+      const reading = normalizeReading(kana.text || kana);
+      if (reading) byReading.set(reading, gloss);
+    });
+    entry.kanji?.forEach((kanji) => {
+      const word = kanji.text || kanji;
+      if (!word) return;
+      byWord.set(word, gloss);
+      entry.kana?.forEach((kana) => {
+        const reading = normalizeReading(kana.text || kana);
+        if (reading) byWordReading.set(`${word}\u0000${reading}`, gloss);
+      });
+    });
   });
 
   return { byWordReading, byReading, byWord };
@@ -123,7 +117,7 @@ function lookupGloss(lookup, word, reading) {
 
 async function main() {
   await ensureJmdict();
-  const lookup = await buildLookup();
+  const lookup = buildLookup();
   const raw = fs.readFileSync(TARGET, 'utf8').replace(/^\uFEFF/, '');
   const lines = raw.trim().split(/\r?\n/);
   const header = lines[0];
