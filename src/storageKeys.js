@@ -22,6 +22,11 @@ export const STORAGE_KEYS = {
   quizModel: 'kanjiApp:quizModel',
   sortMode: 'kanjiApp:sortMode',
   kanjiBreakdownCache: 'kanjiApp:kanjiBreakdownCache',
+  mistakes: 'kanjiApp:mistakes',
+  quizSession: 'kanjiApp:quizSession',
+  quizType: 'kanjiApp:quizType',
+  showFurigana: 'kanjiApp:showFurigana',
+  story: 'kanjiApp:story',
 };
 
 /** @type {string[]} */

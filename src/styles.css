@@ -618,7 +618,8 @@ h4 {
   border-radius: var(--radius-small);
 }
 
-.contextSentence mark.secondaryHighlight {
+.contextSentence mark.secondaryHighlight,
+.storyText mark.secondaryHighlight {
   background: transparent;
   border-color: var(--color-accent);
   color: var(--color-accent);

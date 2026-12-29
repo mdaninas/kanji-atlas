@@ -4,6 +4,8 @@ const HAIKU_MODEL = 'claude-haiku-5-5';
 
 export const QUIZ_MODELS = [
   { value: DEFAULT_QUIZ_MODEL, labelKey: 'modelSonnetLabel', thinking: 'between_tools', effort: 'high' },
+  // Move the default here once scripts/eval-quiz.mjs shows it is at least as good.
+  { value: 'claude-sonnet-5-6', labelKey: 'modelSonnet56Label', thinking: 'adaptive', effort: 'medium', optIn: true },
   { value: OPUS_MODEL, labelKey: 'modelOpusLabel', thinking: 'adaptive', effort: 'low', optIn: true },
   { value: HAIKU_MODEL, labelKey: 'modelHaikuLabel', thinking: 'disabled', effort: 'medium' },
 ];

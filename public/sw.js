@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'kanji-app-v6';
+const CACHE_VERSION = 'kanji-app-v7';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -66,6 +66,8 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     caches.match(request).then((cached) => {
+      // The name of a built file changes with its content, so a cached one is never old
+      if (cached && url.pathname.startsWith('/assets/')) return cached;
       const networkFetch = fetch(request)
         .then((response) => {
           if (response?.ok && response.type === 'basic') {

@@ -24,9 +24,11 @@ JLPT Atlas combines a kanji reference, flashcards, and reading practice. Learner
 | Feature | Details |
 | --- | --- |
 | **Kanji collection** | 2,211 kanji with readings, stroke order, components, and audio |
-| **Vocabulary** | 7,307 entries, each translated into five languages |
+| **Vocabulary** | 7,297 entries, each translated into five languages |
 | **Flashcards** | Spaced repetition with review intervals of up to 30 days |
-| **Reading quizzes** | Up to 10 questions generated from the selected deck |
+| **Quizzes** | Up to 10 questions on readings, kanji spelling, missing words, or similar meanings, matched to the JLPT level |
+| **Learning from mistakes** | New questions for the words you missed, and an explanation of why an answer was wrong |
+| **Stories** | A short text with questions, written from the kanji in the deck |
 | **Progress tracking** | Accuracy and daily streaks, stored in the browser with JSON export and import |
 | **Languages** | English, Indonesian, Simplified Chinese, Tagalog, and Vietnamese |
 
@@ -54,14 +56,17 @@ docker run --rm --init -p 127.0.0.1:8787:8787 -e ANTHROPIC_API_KEY jlpt-atlas
 
 ## Configuration
 
-Only quizzes need configuration. See [`.env.example`](.env.example) for the other options.
+Only the features that use Claude need configuration. See [`.env.example`](.env.example) for the other options.
 
 | Variable | Purpose |
 | --- | --- |
-| `ANTHROPIC_API_KEY` | Required to generate quizzes |
+| `ANTHROPIC_API_KEY` | Required for quizzes, explanations, and stories |
 | `UPSTASH_REDIS_REST_URL` | Redis URL for rate limiting, required on Vercel |
 | `UPSTASH_REDIS_REST_TOKEN` | Redis token for rate limiting, required on Vercel |
-| `QUIZ_DAILY_LIMIT` | Daily quiz limit shared by all visitors, `100` by default |
+| `QUIZ_DAILY_LIMIT` | Daily quizzes and stories for all visitors together, `100` by default |
+| `QUIZ_DAILY_LIMIT_PER_PERSON` | Daily quizzes and stories for one visitor, counted by IP address, `20` by default |
+| `EXPLAIN_DAILY_LIMIT` | Daily answer explanations for all visitors together, `200` by default |
+| `EXPLAIN_DAILY_LIMIT_PER_PERSON` | Daily answer explanations for one visitor, `40` by default |
 
 ## Development
 
@@ -70,6 +75,7 @@ Only quizzes need configuration. See [`.env.example`](.env.example) for the othe
 | `npm test` | Run the test suite |
 | `npm run lint` | Check the code with ESLint |
 | `npm run data:validate` | Validate the study data |
+| `npm run eval:quiz` | Show the plan for a quiz quality check; add `-- --yes` to run it, which costs API credit |
 | `npm run build` | Build for production |
 
 ## License

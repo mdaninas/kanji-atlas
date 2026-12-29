@@ -10,10 +10,13 @@ import {
   SUPPORTED_LANGUAGES,
 } from './constants.js';
 import { DEFAULT_LANGUAGE, normalizeLanguage } from './languages.js';
+import { DEFAULT_QUIZ_TYPE, normalizeQuizType } from './quizTypes.js';
 import { useKanjiData } from './hooks/useKanjiData.js';
+import { pickMistakes, useMistakes } from './hooks/useMistakes.js';
 import { usePersistedState } from './hooks/usePersistedState.js';
 import { useProgress } from './hooks/useProgress.js';
 import { useQuizCache } from './hooks/useQuizCache.js';
+import { useStory } from './hooks/useStory.js';
 import { useStudyStats } from './hooks/useStudyStats.js';
 import { useTheme } from './hooks/useTheme.js';
 import { useVocabData } from './hooks/useVocabData.js';
@@ -39,10 +42,13 @@ import { KanjiHistory } from './components/KanjiHistory.jsx';
 import { KanjiShelf } from './components/KanjiShelf.jsx';
 import { KanjiSpotlight } from './components/KanjiSpotlight.jsx';
 import { QuizSession } from './components/QuizSession.jsx';
+import { StoryModal } from './components/StoryModal.jsx';
+import { TodayPanel } from './components/TodayPanel.jsx';
 import { VocabPreviewModal } from './components/VocabPreviewModal.jsx';
 import { StatsDashboard } from './components/StatsDashboard.jsx';
 import { StrokeOrder } from './components/StrokeOrder.jsx';
 
+const NEW_KANJI_PER_DAY = 3;
 const VALID_LEVEL_VALUES = new Set(LEVELS.map((level) => level.value));
 
 function validateSelectedLevels(value) {
@@ -76,6 +82,10 @@ export default function App() {
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [preferredVocabLevels, setPreferredVocabLevels] = usePersistedState('kanjiApp:preferredVocabLevels', []);
   const [quizModel, setQuizModel] = usePersistedState('kanjiApp:quizModel', DEFAULT_QUIZ_MODEL, validateQuizModel);
+  const [quizType, setQuizType] = usePersistedState('kanjiApp:quizType', DEFAULT_QUIZ_TYPE, normalizeQuizType);
+  const [showFurigana, setShowFurigana] = usePersistedState('kanjiApp:showFurigana', false, Boolean);
+  const [mistakesDeck, setMistakesDeck] = useState(null);
+  const [isStoryOpen, setIsStoryOpen] = useState(false);
   const [isVocabModalOpen, setIsVocabModalOpen] = useState(false);
   const [previewKanjiCharacter, setPreviewKanjiCharacter] = useState('');
   const [isFlashcardOpen, setIsFlashcardOpen] = useState(false);
@@ -122,6 +132,7 @@ export default function App() {
     replaceProgress,
   } = useProgress();
   const { stats, recordSession, reset: resetStats, replaceStats } = useStudyStats();
+  const { mistakes, recordAnswers, replaceMistakes } = useMistakes();
   const quizCache = useQuizCache();
 
   useEffect(() => {
@@ -148,17 +159,18 @@ export default function App() {
           setPreviewKanjiCharacter('');
           setIsFlashcardOpen(false);
           setIsStatsOpen(false);
+          setIsStoryOpen(false);
           setStrokeOrderKanji('');
           setBreakdownKanji('');
         });
       }
     }
-    if (isVocabModalOpen || previewKanjiCharacter || isFlashcardOpen || isStatsOpen || strokeOrderKanji || breakdownKanji) {
+    if (isVocabModalOpen || previewKanjiCharacter || isFlashcardOpen || isStatsOpen || isStoryOpen || strokeOrderKanji || breakdownKanji) {
       window.addEventListener('keydown', handleKeyDown);
       return () => window.removeEventListener('keydown', handleKeyDown);
     }
     return undefined;
-  }, [isVocabModalOpen, previewKanjiCharacter, isFlashcardOpen, isStatsOpen, strokeOrderKanji, breakdownKanji]);
+  }, [isVocabModalOpen, previewKanjiCharacter, isFlashcardOpen, isStatsOpen, isStoryOpen, strokeOrderKanji, breakdownKanji]);
 
   // Drop selected characters that the collection does not contain
   useEffect(() => {
@@ -171,10 +183,7 @@ export default function App() {
   }, [allKanji, isKanjiLoading, setSelectedKanji]);
 
   useEffect(() => {
-    if (selectedKanji.length === 0) {
-      setIsVocabModalOpen(false);
-      setPreviewKanjiCharacter('');
-    }
+    if (selectedKanji.length === 0) setPreviewKanjiCharacter('');
   }, [selectedKanji]);
 
   useEffect(() => {
@@ -204,6 +213,8 @@ export default function App() {
     vocab: [...(vocabByCharacter.get(kanji.character) || [])].sort(vocabSortForLevels([kanji.jlpt])),
   }));
 
+  const storySession = useStory({ t, language, model: quizModel, studySet: selectedStudySet });
+
   const searchableKanji = useMemo(
     () => currentKanji.map((kanji) => buildKanjiSearchEntry(kanji, vocabOptionsByKanji.get(kanji.character))),
     [currentKanji, vocabOptionsByKanji],
@@ -227,6 +238,22 @@ export default function App() {
   const previewKanji = selectedStudySet.find((k) => k.character === previewKanjiCharacter);
   const randomPool = filteredKanji.filter((kanji) => getVocabForKanji(kanji.character).length > 0);
   const dueKanji = getDueKanji(currentKanji.map((kanji) => kanji.character));
+  const allDueKanji = getDueKanji(allKanji.map((kanji) => kanji.character));
+  const newKanji = currentKanji
+    .filter((kanji) => getKanjiStatus(kanji.character) === 'new' && getVocabForKanji(kanji.character).length > 0)
+    .slice(0, MAX_SELECTED_KANJI)
+    .map((kanji) => kanji.character);
+  // Reviews come first, with room for a few new kanji
+  const todayDue = allDueKanji.slice(0, MAX_SELECTED_KANJI - Math.min(newKanji.length, NEW_KANJI_PER_DAY));
+  const todayNew = newKanji.slice(0, MAX_SELECTED_KANJI - todayDue.length);
+  const levelProgress = LEVELS.map((level) => {
+    const kanji = allKanji.filter((item) => item.jlpt === level.value);
+    return {
+      label: level.label,
+      mastered: getProgressStats(kanji.map((item) => item.character)).mastered,
+      total: kanji.length,
+    };
+  });
   const themeLabel = theme === 'dark' ? t('themeToLight') : t('themeToDark');
 
   function handleLevelToggle(level) {
@@ -258,6 +285,28 @@ export default function App() {
   function openQuizSetup() {
     setPreviewKanjiCharacter('');
     setIsVocabModalOpen(true);
+  }
+
+  function startToday() {
+    setSelectedKanji([...todayDue, ...todayNew]);
+    document.getElementById('studyDeck')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function practiceMistakes() {
+    const byCharacter = new Map(allKanji.map((kanji) => [kanji.character, kanji]));
+    const deck = new Map();
+    pickMistakes(mistakes).forEach(({ word, reading, kanji: character, level }) => {
+      const kanji = byCharacter.get(character);
+      if (!kanji) return;
+      if (!deck.has(character)) {
+        deck.set(character, { ...kanji, meanings: getKanjiMeanings(kanji, language), vocab: [] });
+      }
+      const known = vocabByCharacter.get(character)?.find((vocab) => vocab.word === word && vocab.reading === reading);
+      deck.get(character).vocab.push(known || { id: `mistake-${word}-${reading}`, word, reading, level, translation: '' });
+    });
+    if (deck.size === 0) return;
+    setMistakesDeck([...deck.values()]);
+    openQuizSetup();
   }
 
   const loadError = kanjiError || vocabError;
@@ -340,6 +389,18 @@ export default function App() {
           </div>
         </section>
 
+        {!isKanjiLoading && (
+          <TodayPanel
+            t={t}
+            dueCount={todayDue.length}
+            newCount={todayNew.length}
+            mistakeCount={mistakes.length}
+            levels={levelProgress}
+            onStart={startToday}
+            onPracticeMistakes={practiceMistakes}
+          />
+        )}
+
         <div className="questBoard appShell">
           <KanjiShelf
             t={t}
@@ -382,6 +443,7 @@ export default function App() {
             onClearDeck={() => setSelectedKanji([])}
             onToggleKanji={toggleKanji}
             onOpenFlashcard={() => setIsFlashcardOpen(true)}
+            onOpenStory={() => setIsStoryOpen(true)}
             onOpenStrokeOrder={(character) => setStrokeOrderKanji(character)}
             onOpenBreakdown={(character) => setBreakdownKanji(character)}
             getProgressStats={getProgressStats}
@@ -434,7 +496,16 @@ export default function App() {
         onPreferredVocabLevelsChange={setPreferredVocabLevels}
         quizModel={quizModel}
         onQuizModelChange={setQuizModel}
-        onRecordQuizResults={recordQuizResults}
+        quizType={quizType}
+        onQuizTypeChange={setQuizType}
+        showFurigana={showFurigana}
+        onToggleFurigana={setShowFurigana}
+        mistakes={mistakes}
+        mistakesDeck={mistakesDeck}
+        onRecordQuizResults={(questions, answers) => {
+          recordQuizResults(questions, answers);
+          recordAnswers(questions, answers);
+        }}
         onRecordSession={recordSession}
         quizCache={quizCache}
       />
@@ -446,6 +517,7 @@ export default function App() {
           onReset={() => {
             resetStats();
             replaceProgress({});
+            replaceMistakes([]);
             quizCache.clear();
             setIsStatsOpen(false);
           }}
@@ -456,6 +528,7 @@ export default function App() {
               exportedAt: new Date().toISOString(),
               progress,
               stats,
+              mistakes,
             };
             const blob = new Blob([JSON.stringify(payload, null, 2)], {
               type: 'application/json',
@@ -475,8 +548,19 @@ export default function App() {
           onImport={(parsed) => {
             replaceProgress(parsed.progress || {});
             replaceStats(parsed.stats || {});
+            replaceMistakes(parsed.mistakes);
           }}
           onClose={() => withViewTransition(() => setIsStatsOpen(false))}
+        />
+      )}
+
+      {isStoryOpen && (
+        <StoryModal
+          t={t}
+          session={storySession}
+          showFurigana={showFurigana}
+          onToggleFurigana={setShowFurigana}
+          onClose={() => withViewTransition(() => setIsStoryOpen(false))}
         />
       )}
 

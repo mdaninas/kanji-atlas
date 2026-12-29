@@ -5,7 +5,8 @@ import {
   getQuizSentenceVocabWords,
   getQuizWordTranslation,
 } from '../../utils.js';
-import { renderHighlightedSentenceSegment } from '../../utils/highlight.jsx';
+import { renderJapanese } from '../../utils/highlight.jsx';
+import { AnswerHelp } from './AnswerHelp.jsx';
 import { SpeakerButton } from '../ReadingLines.jsx';
 
 const ANSWER_LABELS = ['A', 'B', 'C', 'D'];
@@ -14,6 +15,8 @@ export function QuizQuestion({
   t,
   question,
   language,
+  model,
+  showFurigana,
   selectedAnswer,
   onAnswer,
   onNext,
@@ -26,14 +29,22 @@ export function QuizQuestion({
   const wordTranslation = getQuizWordTranslation(question);
   const sentenceTranslation = getQuizSentenceTranslation(question);
   const isRevealed = Boolean(selectedAnswer);
+  const annotations = {
+    highlightWords: secondaryHighlightWords,
+    furigana: showFurigana ? question.furigana || [] : [],
+  };
+  // These types ask for the word itself, so it stays hidden until the question is answered
+  let shownTarget = sentenceParts.target;
+  if (!isRevealed && question.type === 'writing') shownTarget = question.answer_reading;
+  if (!isRevealed && question.type === 'context') shownTarget = '（　　）';
 
   return (
     <article className="quizQuestion" id={`q-${question.id}`}>
       <p className="quizPrompt">{question.question}</p>
       <div className="contextSentence" lang="ja">
-        <span>{renderHighlightedSentenceSegment(sentenceParts.before, secondaryHighlightWords)}</span>
-        <mark lang="ja">{sentenceParts.target}</mark>
-        <span>{renderHighlightedSentenceSegment(sentenceParts.after, secondaryHighlightWords)}</span>
+        <span>{renderJapanese(sentenceParts.before, annotations)}</span>
+        <mark lang="ja">{shownTarget}</mark>
+        <span>{renderJapanese(sentenceParts.after, annotations)}</span>
       </div>
 
       <div className="choiceList">
@@ -63,7 +74,7 @@ export function QuizQuestion({
       {isRevealed && (
         <>
           <div className="answerPill">
-            {t('correctAnswer')}: {question.answer} - <span lang="ja">{question.answer_reading}</span>
+            {t('correctAnswer')}: {question.answer} - <span lang="ja">{question.answer_text || question.answer_reading}</span>
             {question.answer_reading && (
               <SpeakerButton text={question.answer_reading} label={t('playAudio')} />
             )}
@@ -88,7 +99,20 @@ export function QuizQuestion({
               <span>{sentenceTranslation}</span>
             </div>
           )}
+          {question.type && question.type !== 'reading' && (
+            <div className="translationPill" lang="ja">
+              <strong lang={language}>{t('soundLabel')}</strong>
+              <span>{question.target_vocab}（{question.answer_reading}）</span>
+            </div>
+          )}
           <small>{formatQuizExplanation(language, question)}</small>
+          <AnswerHelp
+            t={t}
+            question={question}
+            selectedAnswer={selectedAnswer}
+            language={language}
+            model={model}
+          />
           {isActive && !isLastQuestion && (
             <button type="button" className="nextQuestionBtn" onClick={onNext}>
               {t('nextQuestionPrefix')} {t('nextQuestion')}

@@ -20,6 +20,7 @@ describe('useQuizState while the dialog is closed', () => {
   let signal;
 
   beforeEach(() => {
+    localStorage.clear();
     vi.stubGlobal('fetch', vi.fn((url, options) => {
       signal = options.signal;
       return new Promise((resolve) => {
@@ -85,5 +86,37 @@ describe('useQuizState while the dialog is closed', () => {
     update({ selectedStudySet: yama });
     expect(result.current.randomVocabDeck).toEqual([]);
     expect(result.current.questions).toEqual([]);
+  });
+
+  it('picks up an unfinished quiz after a reload without recording it twice', async () => {
+    const { result } = start();
+    const twoQuestions = { ...quiz, questions: [{ id: 'q1', answer: 'A' }, { id: 'q2', answer: 'B' }] };
+    await act(async () => respond(200, { quiz: twoQuestions }));
+    act(() => result.current.handleAnswer('q1', 'A'));
+
+    const onRecordQuizResults = vi.fn();
+    const props = {
+      isOpen: false, t: (key) => key, language: 'id', selectedStudySet: [], preferredVocabLevels: [], onRecordQuizResults,
+    };
+    const reloaded = renderHook(() => useQuizState(props));
+    expect(reloaded.result.current.hasNews).toBe(true);
+    expect(reloaded.result.current.quizAnswers).toEqual({ q1: 'A' });
+    expect(onRecordQuizResults).not.toHaveBeenCalled();
+    act(() => reloaded.result.current.handleAnswer('q2', 'A'));
+    expect(onRecordQuizResults).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('kanjiApp:quizSession')).toBeNull();
+  });
+
+  it('asks for new sentences when practising missed words', async () => {
+    const view = renderHook(() => useQuizState({
+      isOpen: true, t: (key) => key, language: 'id', selectedStudySet: [], preferredVocabLevels: [], onRecordQuizResults: () => {},
+      quizType: 'context', mistakes: [{ word: '水', sentence: '水を飲む。' }, { word: '山', sentence: '山に登る。' }],
+      quizCache: { get: () => { throw new Error('must not read the cache'); }, set: () => {} },
+    }));
+    act(() => view.result.current.loadMistakesDeck(mizu));
+    act(() => { view.result.current.generateReadingQuiz(); });
+    const body = JSON.parse(fetch.mock.calls[0][1].body);
+    expect(body).toMatchObject({ questionType: 'context', questionCount: 1, avoidSentences: ['水を飲む。'] });
+    await act(async () => respond(200, { quiz }));
   });
 });

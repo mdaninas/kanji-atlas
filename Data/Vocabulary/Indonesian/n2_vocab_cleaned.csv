@@ -306,7 +306,6 @@
 加速,かそく,Percepatan
 加速度,かそくど,Percepatan
 固い,かたい,Keras
-堅い,かたい,"Keras, kokoh"
 片仮名,かたかな,Katakana
 片付く,かたづく,"Menjadi rapi, selesai"
 塊,かたまり,Gumpalan
@@ -776,7 +775,7 @@
 定規,じょうぎ,Penggaris
 上級,じょうきゅう,Tingkat Lanjut
 商業,しょうぎょう,Perdagangan
-消極的,しょうきょくて,Pasif
+消極的,しょうきょくてき,Pasif
 き,き,K
 賞金,しょうきん,Hadiah uang
 上下,じょうげ,Atas dan bawah
@@ -1427,8 +1426,8 @@
 ぴたり,ぴたり,Tepat
 引っ掛かる,ひっかかる,Tersangkut
 筆記,ひっき,"Mencatat, tulisan"
-引っ繰り返,ひっくりかえす,Membalikkan
-引っ繰り返,ひっくりかえる,Terbalik
+引っ繰り返す,ひっくりかえす,Membalikkan
+引っ繰り返る,ひっくりかえる,Terbalik
 引越し,ひっこし,Pindah rumah
 引っ込む,ひっこむ,"Mundur, menarik diri"
 筆者,ひっしゃ,Penulis

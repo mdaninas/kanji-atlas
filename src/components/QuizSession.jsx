@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useQuizState } from '../hooks/useQuizState.js';
 import { QuizModal } from './QuizModal.jsx';
 import { QuizNotice } from './quiz/QuizNotice.jsx';
@@ -12,9 +13,11 @@ export function QuizSession({
   onRecordQuizResults,
   onRecordSession,
   quizCache,
+  mistakes,
+  mistakesDeck,
   ...modalProps
 }) {
-  const { t, language, selectedStudySet, quizModel } = modalProps;
+  const { t, language, selectedStudySet, quizModel, quizType } = modalProps;
   const quiz = useQuizState({
     isOpen,
     t,
@@ -23,10 +26,17 @@ export function QuizSession({
     preferredVocabLevels,
     onPreferredVocabLevelsChange,
     quizModel,
+    quizType,
+    mistakes,
     onRecordQuizResults,
     onRecordSession,
     quizCache,
   });
+
+  // A new deck of missed words arrives when the learner asks to practise them
+  useEffect(() => {
+    if (mistakesDeck) quiz.loadMistakesDeck(mistakesDeck);
+  }, [mistakesDeck]);
 
   return isOpen
     ? <QuizModal {...modalProps} quiz={quiz} onClose={onClose} />

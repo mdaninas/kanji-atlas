@@ -11,6 +11,7 @@ export function DeckPanel({
   onClearDeck,
   onToggleKanji,
   onOpenFlashcard,
+  onOpenStory,
   onOpenStrokeOrder,
   onOpenBreakdown,
   getProgressStats,
@@ -148,6 +149,10 @@ export function DeckPanel({
         >
           <Icon name="fan" size={16} />
           {t('flashcards')}
+        </button>
+        <button type="button" className="paperButton" onClick={onOpenStory} disabled={!canOpenVocabPicker}>
+          <Icon name="pen" size={16} />
+          {t('storyButton')}
         </button>
         <button
           type="button"

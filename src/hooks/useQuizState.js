@@ -4,13 +4,34 @@ import {
   MAX_RANDOM_VOCAB_PER_KANJI,
   isSupportedQuizModel,
 } from '../constants.js';
-import {
-  buildQuizPayload,
-  classifyQuizError,
-  countPayloadVocab,
-  resolveQuizErrorKey,
-  sampleItems,
-} from '../utils.js';
+import { describeApiError, postToApi } from '../claudeApi.js';
+import { STORAGE_KEYS } from '../storageKeys.js';
+import { buildQuizPayload, countPayloadVocab, isValidQuizCandidate, sampleItems } from '../utils.js';
+
+const MISTAKES_KEY = 'mistakes';
+const SESSION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** The unfinished quiz from before a page reload, if there is one. */
+function loadSession() {
+  try {
+    const session = JSON.parse(localStorage.getItem(STORAGE_KEYS.quizSession));
+    const isUsable = session?.quiz?.questions?.length > 0
+      && Date.now() - session.savedAt < SESSION_MAX_AGE_MS
+      && session.quiz.questions.some((question) => !session.answers[question.id]);
+    return isUsable ? session : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveSession(session) {
+  try {
+    if (session) localStorage.setItem(STORAGE_KEYS.quizSession, JSON.stringify(session));
+    else localStorage.removeItem(STORAGE_KEYS.quizSession);
+  } catch {
+    /* quota */
+  }
+}
 
 /** Owns one quiz from vocabulary draw to answers, so it outlives the dialog that shows it. */
 export function useQuizState({
@@ -21,23 +42,26 @@ export function useQuizState({
   preferredVocabLevels,
   onPreferredVocabLevelsChange,
   quizModel,
+  quizType = 'reading',
+  mistakes = [],
   onRecordQuizResults,
   onRecordSession,
   quizCache,
 }) {
-  const [randomVocabDeck, setRandomVocabDeck] = useState([]);
-  const [readingQuiz, setReadingQuiz] = useState(null);
+  const [restored] = useState(loadSession);
+  const [randomVocabDeck, setRandomVocabDeck] = useState(restored?.deck || []);
+  const [readingQuiz, setReadingQuiz] = useState(restored?.quiz || null);
   const [isQuizLoading, setIsQuizLoading] = useState(false);
   const [quizError, setQuizError] = useState('');
-  const [quizAnswers, setQuizAnswers] = useState({});
-  const [activeQuestionIndex, setActiveQuestionIndex] = useState(0);
+  const [quizAnswers, setQuizAnswers] = useState(restored?.answers || {});
+  const [activeQuestionIndex, setActiveQuestionIndex] = useState(restored?.index || 0);
   const [preferredVocabLevelsLocal, setPreferredVocabLevelsLocal] = useState(preferredVocabLevels);
   const [isFromCache, setIsFromCache] = useState(false);
-  const [allQuestions, setAllQuestions] = useState([]);
-  const [isReviewMode, setIsReviewMode] = useState(false);
-  const [hasNews, setHasNews] = useState(false);
+  const [allQuestions, setAllQuestions] = useState(restored?.allQuestions || []);
+  const [isReviewMode, setIsReviewMode] = useState(restored?.isReviewMode || false);
+  const [hasNews, setHasNews] = useState(Boolean(restored));
   // The kanji and language the deck was drawn for; the page can change while a quiz is generating
-  const [deckSource, setDeckSource] = useState({ studySet: [], key: '' });
+  const [deckSource, setDeckSource] = useState(restored?.source || { studySet: [], key: '' });
   const recordedRef = useRef(false);
   const abortRef = useRef(null);
   const unmountedRef = useRef(false);
@@ -55,6 +79,22 @@ export function useQuizState({
   const currentKey = [language, ...selectedStudySet.map((kanji) => kanji.character)].join('|');
   const allAnswered = questions.length > 0 && questions.every((q) => quizAnswers[q.id]);
 
+  useEffect(() => {
+    saveSession(questions.length > 0 && !allAnswered
+      ? {
+          quiz: readingQuiz,
+          deck: randomVocabDeck,
+          // The words of the quiz are in the deck; the full word lists would only fill the storage
+          source: { ...deckSource, studySet: deckSource.studySet.map((kanji) => ({ ...kanji, vocab: [] })) },
+          answers: quizAnswers,
+          index: activeQuestionIndex,
+          allQuestions,
+          isReviewMode,
+          savedAt: Date.now(),
+        }
+      : null);
+  }, [readingQuiz, quizAnswers, activeQuestionIndex]);
+
   // Opening the dialog is how a finished or failed quiz gets noticed
   useEffect(() => {
     if (isOpen && hasNews) setHasNews(false);
@@ -63,7 +103,7 @@ export function useQuizState({
   // A closed quiz for another selection is stale, unless it is still pending or unseen
   const isStale =
     !isOpen && !isQuizLoading && !hasNews
-    && randomVocabDeck.length > 0 && deckSource.key !== currentKey;
+    && randomVocabDeck.length > 0 && deckSource.key !== currentKey && deckSource.key !== MISTAKES_KEY;
   useEffect(() => {
     if (!isStale) return;
     setRandomVocabDeck([]);
@@ -110,16 +150,28 @@ export function useQuizState({
     setRandomVocabDeck(
       selectedStudySet.map((kanji) => {
         const seenWords = new Set(drawnWords);
-        const fresh = sampleItems(kanji.vocab, kanji.vocab.length).filter(({ word }) => {
+        const usable = kanji.vocab.filter((vocab) => isValidQuizCandidate(kanji, vocab));
+        const fresh = sampleItems(usable, usable.length).filter(({ word }) => {
           if (seenWords.has(word)) return false;
           seenWords.add(word);
           return true;
         });
-        const vocab = pickRandomVocabForKanji(fresh.length > 0 ? fresh : kanji.vocab);
+        const vocab = pickRandomVocabForKanji(fresh.length > 0 ? fresh : usable);
         vocab.forEach(({ word }) => drawnWords.add(word));
         return { ...kanji, vocab };
       }),
     );
+  }
+
+  /** Fill the deck with words the learner got wrong before. `deck` is kanji with those words only. */
+  function loadMistakesDeck(deck) {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setIsQuizLoading(false);
+    clearQuiz();
+    setHasNews(false);
+    setDeckSource({ studySet: deck, key: MISTAKES_KEY });
+    setRandomVocabDeck(deck);
   }
 
   async function generateReadingQuiz() {
@@ -137,8 +189,10 @@ export function useQuizState({
 
     const safeQuizModel = isSupportedQuizModel(quizModel) ? quizModel : DEFAULT_QUIZ_MODEL;
 
-    if (quizCache) {
-      const cached = quizCache.get(quizPayload, language, safeQuizModel);
+    // Practising mistakes only helps with sentences the learner has not seen
+    const cacheKey = { type: quizType, deck: quizPayload };
+    if (quizCache && deckSource.key !== MISTAKES_KEY) {
+      const cached = quizCache.get(cacheKey, language, safeQuizModel);
       if (cached) {
         setReadingQuiz(cached);
         setAllQuestions(cached.questions || []);
@@ -149,59 +203,28 @@ export function useQuizState({
     }
 
     abortRef.current?.abort();
-    let data = null;
-    let httpStatus = 0;
-    let timedOut = false;
     const controller = new AbortController();
     abortRef.current = controller;
-    const timeoutId = setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, 60_000);
+    const words = new Set(quizPayload.flatMap((item) => item.vocab.map(({ word }) => word)));
     try {
-      const requestBody = {
+      const data = await postToApi('/api/generate-reading-quiz', {
         deck: quizPayload,
+        questionType: quizType,
         explanationLanguage: language,
         questionCount,
+        avoidSentences: mistakes.filter(({ word, sentence }) => sentence && words.has(word))
+          .slice(0, 10)
+          .map(({ sentence }) => sentence),
         model: safeQuizModel,
-      };
-      const response = await fetch('/api/generate-reading-quiz', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestBody),
-        signal: controller.signal,
-      });
-      httpStatus = response.status;
-      const responseText = await response.text();
-      if (responseText) {
-        try {
-          data = JSON.parse(responseText);
-        } catch {
-          data = null;
-        }
-      }
-      if (!response.ok) throw new Error(data?.error || 'Failed to generate quiz.');
+      }, controller);
+      if (!data) return;
       setReadingQuiz(data.quiz);
       setAllQuestions(data.quiz.questions || []);
-      if (quizCache) quizCache.set(quizPayload, language, safeQuizModel, data.quiz);
+      if (quizCache) quizCache.set(cacheKey, language, safeQuizModel, data.quiz);
     } catch (error) {
-      if (error.name === 'AbortError') {
-        if (timedOut && !unmountedRef.current) {
-          setQuizError(t(resolveQuizErrorKey('quizErrorTimeout')));
-        }
-        return;
-      }
-      const errorKey = classifyQuizError(error, data, httpStatus);
-      const retryAfter = data?.retryAfter;
-      const resolvedKey = resolveQuizErrorKey(errorKey);
-      setQuizError(
-        errorKey === 'quizErrorRateLimit' && retryAfter
-          ? t('quizErrorRateLimitRetry', { seconds: retryAfter })
-          : t(resolvedKey),
-      );
+      if (!unmountedRef.current) setQuizError(describeApiError(t, error));
     } finally {
-      clearTimeout(timeoutId);
-      if (!unmountedRef.current) {
+      if (!unmountedRef.current && abortRef.current === controller) {
         setIsQuizLoading(false);
         setHasNews(true);
       }
@@ -260,6 +283,7 @@ export function useQuizState({
     allAnswered,
     togglePreferredVocabLevel,
     generateRandomVocabDeck,
+    loadMistakesDeck,
     generateReadingQuiz,
     startReviewMode,
     handleAnswer,

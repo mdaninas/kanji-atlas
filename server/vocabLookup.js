@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_LANGUAGE, LANGUAGES, normalizeLanguage } from '../src/languages.js';
 import { EXTRA_READINGS } from './knownReadings.js';
+import { isQuizReading } from '../src/quizReadings.js';
 import { parseCsvLine } from '../src/utils/csv.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -77,7 +78,7 @@ export function sanitizeDeckWithServerData(deck, language = 'id') {
         if (!word || !word.includes(kanji)) return null;
         const serverEntry = resolveVocabEntry(word, reading, language)
           || resolveVocabEntry(word, '', language);
-        if (!serverEntry) return null;
+        if (!serverEntry || !isQuizReading(serverEntry.word, serverEntry.reading)) return null;
         return {
           jlpt: vocabItem.jlpt || `N${serverEntry.level}`,
           word: serverEntry.word,
@@ -111,6 +112,7 @@ export function buildServerDeck(selections, language = 'id') {
         const reading = String(vocabItem.reading || '').trim();
         const serverEntry = resolveVocabEntry(word, reading, language);
         if (!serverEntry || !serverEntry.word.includes(kanji)) return null;
+        if (!isQuizReading(serverEntry.word, serverEntry.reading)) return null;
         return {
           jlpt: `N${serverEntry.level}`,
           word: serverEntry.word,

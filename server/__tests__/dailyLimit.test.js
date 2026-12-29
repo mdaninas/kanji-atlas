@@ -22,7 +22,7 @@ describe('daily quiz quota', () => {
     create.mockResolvedValue({
       stop_reason: 'end_turn',
       content: [],
-      parsed_output: { quiz_title: 'q', questions: [{ target_vocab: '日本', distractors: ['あい', 'うえ', 'えき'] }] },
+      parsed_output: { quiz_title: 'q', questions: [{ target_vocab: '日本', sentence_after: 'です。', distractors: ['あい', 'うえ', 'えき'] }] },
     });
     ({ app } = await import('../app.js'));
   });
@@ -51,5 +51,17 @@ describe('daily quiz quota', () => {
     expect(blocked.status).toBe(429);
     expect((await blocked.json()).code).toBe('daily_limit_exceeded');
     expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops one visitor before the shared quota is used up', async () => {
+    vi.resetModules();
+    vi.stubEnv('QUIZ_DAILY_LIMIT', '10');
+    vi.stubEnv('QUIZ_DAILY_LIMIT_PER_PERSON', '1');
+    ({ app } = await import('../app.js'));
+    expect((await post(validDeck, '5.5.5.5')).status).toBe(200);
+    const blocked = await post(validDeck, '5.5.5.5');
+    expect(blocked.status).toBe(429);
+    expect((await blocked.json()).code).toBe('personal_limit_exceeded');
+    expect((await post(validDeck, '6.6.6.6')).status).toBe(200);
   });
 });

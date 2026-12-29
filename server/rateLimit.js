@@ -3,7 +3,21 @@ import { Redis } from '@upstash/redis';
 
 export const MAX_REQUESTS = 10;
 export const WINDOW_SECONDS = 60;
-export const DAILY_LIMIT = Number(process.env.QUIZ_DAILY_LIMIT || 100);
+// How often each kind of request may run per day, for everyone together and for one visitor.
+// Quizzes and stories cost about the same, so they share a quota.
+export const DAILY_LIMITS = {
+  quiz: {
+    global: Number(process.env.QUIZ_DAILY_LIMIT || 100),
+    personal: Number(process.env.QUIZ_DAILY_LIMIT_PER_PERSON || 20),
+  },
+  explain: {
+    global: Number(process.env.EXPLAIN_DAILY_LIMIT || 200),
+    personal: Number(process.env.EXPLAIN_DAILY_LIMIT_PER_PERSON || 40),
+  },
+  report: { global: 300, personal: 20 },
+};
+const MAX_REPORTS = 500;
+const REPORTS_KEY = 'jlpt-kanji-reports';
 
 const WINDOW_MS = WINDOW_SECONDS * 1000;
 const DAY_MS = 86_400_000;
@@ -79,11 +93,18 @@ function buildUpstashBackend(url, token) {
     analytics: false,
     prefix: 'jlpt-kanji-quiz',
   });
-  const globalDaily = new Ratelimit({
-    redis,
-    limiter: Ratelimit.fixedWindow(DAILY_LIMIT, '1 d'),
-    prefix: 'jlpt-kanji-quiz-global',
-  });
+  const daily = Object.fromEntries(Object.entries(DAILY_LIMITS).map(([kind, limits]) => [kind, {
+    global: new Ratelimit({
+      redis,
+      limiter: Ratelimit.fixedWindow(limits.global, '1 d'),
+      prefix: `jlpt-kanji-${kind}-global`,
+    }),
+    personal: new Ratelimit({
+      redis,
+      limiter: Ratelimit.fixedWindow(limits.personal, '1 d'),
+      prefix: `jlpt-kanji-${kind}-personal`,
+    }),
+  }]));
 
   return {
     kind: 'upstash',
@@ -96,12 +117,16 @@ function buildUpstashBackend(url, token) {
         retryAfter: result.success ? 0 : secondsUntil(result.reset),
       };
     },
-    async checkDaily() {
-      const result = await globalDaily.limit('global');
+    async checkDaily(kind, scope, identifier) {
+      const result = await daily[kind][scope].limit(identifier);
       return {
         success: result.success,
         retryAfter: result.success ? 0 : secondsUntil(result.reset),
       };
+    },
+    async saveReport(report) {
+      await redis.lpush(REPORTS_KEY, JSON.stringify(report));
+      await redis.ltrim(REPORTS_KEY, 0, MAX_REPORTS - 1);
     },
   };
 }
@@ -112,7 +137,10 @@ function buildMemoryBackend() {
   );
   const limiter = createRateLimiter({ limit: MAX_REQUESTS, windowMs: WINDOW_MS });
   limiter.start();
-  const daily = createRateLimiter({ limit: DAILY_LIMIT, windowMs: DAY_MS });
+  const daily = Object.fromEntries(Object.entries(DAILY_LIMITS).map(([kind, limits]) => [kind, {
+    global: createRateLimiter({ limit: limits.global, windowMs: DAY_MS }),
+    personal: createRateLimiter({ limit: limits.personal, windowMs: DAY_MS }),
+  }]));
   return {
     kind: 'memory',
     async check(identifier) {
@@ -124,9 +152,12 @@ function buildMemoryBackend() {
         retryAfter: result.retryAfter,
       };
     },
-    async checkDaily() {
-      const result = daily.check('global');
+    async checkDaily(kind, scope, identifier) {
+      const result = daily[kind][scope].check(identifier);
       return { success: result.allowed, retryAfter: result.retryAfter };
+    },
+    async saveReport(report) {
+      console.log('[report]', JSON.stringify(report));
     },
   };
 }
@@ -147,7 +178,17 @@ export async function checkRateLimit(identifier) {
   return getBackend().check(identifier);
 }
 
-/** Spend one quiz from the shared daily quota. Call only right before a paid request. */
-export async function checkDailyLimit() {
-  return getBackend().checkDaily();
+/**
+ * Spend one request from the visitor's daily quota, then from the shared one.
+ * Call only right before the request that costs something.
+ */
+export async function spendDailyQuota(kind, identifier) {
+  const personal = await getBackend().checkDaily(kind, 'personal', identifier);
+  if (!personal.success) return { ...personal, scope: 'personal' };
+  const shared = await getBackend().checkDaily(kind, 'global', 'global');
+  return { ...shared, scope: 'global' };
+}
+
+export async function saveReport(report) {
+  return getBackend().saveReport(report);
 }

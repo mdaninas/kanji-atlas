@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../app.js';
-import { buildKanjiReadingPrompt, resolveModel } from '../kanjiReadingQuiz.js';
+import { resolveModel } from '../claude.js';
+import { buildQuizPrompt } from '../kanjiReadingQuiz.js';
 import { sanitizeDeckWithServerData } from '../vocabLookup.js';
 
 describe('resolveModel', () => {
@@ -50,8 +51,8 @@ describe('sanitizeDeckWithServerData', () => {
 
   it.each([
     ['zh-Hans', 'Simplified Chinese', /信/u],
-    ['tl', 'Tagalog', /Liham/u],
-    ['vi', 'Vietnamese', /Bức thư/u],
+    ['tl', 'Tagalog', /liham/u],
+    ['vi', 'Vietnamese', /bức thư/u],
   ])('uses the vocabulary and explanations for %s in a reading quiz', (language, languageName, translation) => {
     const deck = sanitizeDeckWithServerData([{
       kanji: '手',
@@ -59,7 +60,7 @@ describe('sanitizeDeckWithServerData', () => {
     }], language);
 
     expect(deck[0].vocab[0]).toMatchObject({ word: '手紙', reading: 'てがみ', translation: expect.stringMatching(translation) });
-    expect(buildKanjiReadingPrompt({ deck, explanationLanguage: language })).toContain(`Use natural ${languageName}`);
+    expect(buildQuizPrompt({ deck, explanationLanguage: language })).toContain(`Use natural ${languageName}`);
   });
 });
 

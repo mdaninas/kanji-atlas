@@ -309,6 +309,129 @@
   .petal { display: none; }
 }
 
+.todayPanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: var(--space-4) clamp(24px, 4vw, 64px);
+  padding-top: var(--space-8);
+}
+
+.todayPlan h2 {
+  font-family: var(--font-head);
+  font-size: var(--text-28);
+}
+
+.todayPlan p {
+  margin-top: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.todayActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.levelProgress {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.levelProgress li {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-13);
+  font-variant-numeric: tabular-nums;
+}
+
+.levelProgress progress {
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-border);
+  appearance: none;
+}
+
+.levelProgress progress::-webkit-progress-bar {
+  background: var(--color-border);
+}
+
+.levelProgress progress::-webkit-progress-value {
+  background: var(--color-accent);
+}
+
+.levelProgress progress::-moz-progress-bar {
+  background: var(--color-accent);
+}
+
+.toggleLabel {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 32px;
+  font-size: var(--text-13);
+  cursor: pointer;
+}
+
+.contextSentence:has(rt),
+.storyText:has(rt) {
+  line-height: 2.4;
+}
+
+.storyActions {
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.storyText {
+  display: grid;
+  gap: var(--space-3);
+  margin-block: var(--space-4);
+  font-family: var(--font-jp);
+  font-size: 1.125rem;
+  line-height: 1.9;
+}
+
+.storyText small {
+  display: block;
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-13);
+  line-height: 1.5;
+}
+
+.answerHelp {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.answerHelpActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  font-size: var(--text-13);
+}
+
+.reportButton {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-13);
+  text-decoration: underline;
+}
+
 .questBoard {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(322px, 27vw, 370px);
@@ -1016,6 +1139,10 @@
   margin-top: var(--space-4);
 }
 
+.deckActions .primaryButton {
+  grid-column: 1 / -1;
+}
+
 .deckActions button {
   padding-inline: var(--space-2);
 }
@@ -1331,7 +1458,8 @@
       linear-gradient(90deg, var(--hero-paper) 14%, transparent 62%);
   }
 
-  .questBoard {
+  .questBoard,
+  .todayPanel {
     grid-template-columns: minmax(0, 1fr);
   }
 

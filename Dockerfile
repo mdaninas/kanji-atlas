@@ -27,7 +27,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json LICENSE ./
 COPY server/*.js ./server/
-COPY src/languages.js src/quizModels.js ./src/
+COPY src/languages.js src/quizModels.js src/quizReadings.js src/quizTypes.js ./src/
 COPY src/utils/csv.js ./src/utils/
 COPY Data/Vocabulary/ ./Data/Vocabulary/
 

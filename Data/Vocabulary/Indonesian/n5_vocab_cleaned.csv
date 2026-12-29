@@ -107,11 +107,9 @@
 奥さん,おくさん,Istri (orang lain)
 お酒,おさけ,"Minuman beralkohol, sake"
 お皿,おさら,Piring
-伯父,おじいさん,Paman
-叔父,おじいさん,Paman
 教える,おしえる,Mengajar
-伯父,おじさん,Paman
-叔父,おじさん,Paman
+伯父,おじ,Paman
+叔父,おじ,Paman
 押す,おす,Menekan
 遅い,おそい,Lambat
 お茶,おちゃ,Teh
@@ -385,7 +383,6 @@
 食べる,たべる,Makan
 卵,たまご,Telur
 誰,だれ,Siapa
-誰,だれか,Seseorang
 誕生日,たんじょうび,Ulang Tahun
 だんだん,だんだん,Sedikit demi sedikit
 小さい,ちいさい,Kecil
@@ -623,7 +620,7 @@
 皆さん,みなさん,Semua orang
 南,みなみ,Selatan
 耳,みみ,Telinga
-見る 観る,みる,"Melihat, Menonton"
+見る,みる,"Melihat, Menonton"
 みんな,みんな,Semua
 六日,むいか,"Tanggal 6, enam hari"
 向こう,むこう,"Seberang, sisi sana"

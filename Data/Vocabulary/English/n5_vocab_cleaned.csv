@@ -107,11 +107,9 @@
 奥さん,おくさん,wife (someone else's)
 お酒,おさけ,"alcohol, sake"
 お皿,おさら,plate
-伯父,おじいさん,uncle
-叔父,おじいさん,uncle
 教える,おしえる,to teach
-伯父,おじさん,uncle
-叔父,おじさん,uncle
+伯父,おじ,uncle
+叔父,おじ,uncle
 押す,おす,"to push, to press"
 遅い,おそい,slow
 お茶,おちゃ,tea
@@ -385,7 +383,6 @@
 食べる,たべる,to eat
 卵,たまご,egg
 誰,だれ,Who
-誰,だれか,someone
 誕生日,たんじょうび,Birthday
 だんだん,だんだん,"gradually, increasingly"
 小さい,ちいさい,small
@@ -623,7 +620,7 @@
 皆さん,みなさん,Everyone
 南,みなみ,south
 耳,みみ,ear
-見る 観る,みる,"to see, to look, to watch"
+見る,みる,"to see, to look, to watch"
 みんな,みんな,Everyone
 六日,むいか,"sixth day of the month, six days"
 向こう,むこう,the other side

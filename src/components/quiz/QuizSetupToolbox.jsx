@@ -1,4 +1,5 @@
 import { LEVELS, QUIZ_MODELS } from '../../constants.js';
+import { QUIZ_TYPES } from '../../quizTypes.js';
 
 export function QuizSetupToolbox({
   t,
@@ -11,6 +12,8 @@ export function QuizSetupToolbox({
   quizModel,
   availableModels = QUIZ_MODELS,
   onQuizModelChange,
+  quizType,
+  onQuizTypeChange,
   onToggleLevel,
   onGenerate,
 }) {
@@ -37,6 +40,14 @@ export function QuizSetupToolbox({
             : t('preferredHint', { levels: preferredVocabLevelLabel })}
         </p>
       </div>
+      <label className="modelPicker">
+        <span className="eyebrow">{t('quizTypeLabel')}</span>
+        <select value={quizType} onChange={(e) => onQuizTypeChange(e.target.value)} disabled={isQuizLoading}>
+          {QUIZ_TYPES.map((type) => (
+            <option key={type.value} value={type.value}>{t(type.labelKey)}</option>
+          ))}
+        </select>
+      </label>
       {onQuizModelChange && (
         <label className="modelPicker">
           <span className="eyebrow">{t('modelLabel')}</span>

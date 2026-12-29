@@ -205,5 +205,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("language", choices=LANGUAGES)
     parser.add_argument("archive", type=Path, help="Path to the official Argos model package")
+    parser.add_argument(
+        "--overwrite-reviewed", action="store_true",
+        help="Replace the reviewed glosses in Data with machine translations",
+    )
     args = parser.parse_args()
+    if not args.overwrite_reviewed:
+        parser.error("Data holds reviewed glosses. Pass --overwrite-reviewed to replace them.")
     generate(args.language, args.archive)

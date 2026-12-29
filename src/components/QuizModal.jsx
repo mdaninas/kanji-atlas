@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_QUIZ_MODELS, LEVEL_LABEL_BY_VALUE, QUIZ_MODELS } from '../constants.js';
 import { countPayloadVocab, isValidQuizCandidate } from '../utils.js';
 import { useFocusTrap } from '../hooks/useFocusTrap.js';
+import { FuriganaToggle } from './FuriganaToggle.jsx';
 import { Icon } from './Icon.jsx';
 import { QuizQuestion } from './quiz/QuizQuestion.jsx';
 import { QuizLoading } from './quiz/QuizLoading.jsx';
@@ -20,6 +21,10 @@ export function QuizModal({
   isVocabLoading,
   quizModel,
   onQuizModelChange,
+  quizType,
+  onQuizTypeChange,
+  showFurigana,
+  onToggleFurigana,
   onClose,
 }) {
   const {
@@ -145,6 +150,8 @@ export function QuizModal({
           quizModel={quizModel}
           availableModels={availableModels}
           onQuizModelChange={onQuizModelChange}
+          quizType={quizType}
+          onQuizTypeChange={onQuizTypeChange}
           onToggleLevel={togglePreferredVocabLevel}
           onGenerate={generateRandomVocabDeck}
         />
@@ -177,6 +184,7 @@ export function QuizModal({
                   isFromCache={isFromCache}
                   isReviewMode={isReviewMode}
                 />
+                <FuriganaToggle t={t} checked={showFurigana} onChange={onToggleFurigana} />
                 <div className="quizList">
                   {questions.map((question, qi) => (
                     <QuizQuestion
@@ -184,6 +192,8 @@ export function QuizModal({
                       t={t}
                       question={question}
                       language={language}
+                      model={quizModel}
+                      showFurigana={showFurigana}
                       selectedAnswer={quizAnswers[question.id]}
                       onAnswer={(label) => {
                         handleAnswer(question.id, label);

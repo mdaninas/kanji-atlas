@@ -2,6 +2,7 @@ import chineseKanjiMeanings from '../Data/Kanji/Chinese/meanings.json' with { ty
 import indonesianKanjiMeanings from '../Data/Kanji/Indonesian/meanings.json' with { type: 'json' };
 import tagalogKanjiMeanings from '../Data/Kanji/Tagalog/meanings.json' with { type: 'json' };
 import vietnameseKanjiMeanings from '../Data/Kanji/Vietnamese/meanings.json' with { type: 'json' };
+import { isQuizReading } from './quizReadings.js';
 import { TEXT, LEVEL_LABEL_BY_VALUE, LEVELS, QUIZ_QUESTION_COUNT } from './constants.js';
 
 export { parseCsvLine } from './utils/csv.js';
@@ -247,7 +248,8 @@ export function getQuizCandidateKey(kanji, vocab) {
 
 export function isValidQuizCandidate(kanji, vocab) {
   return Boolean(
-    kanji?.character && vocab?.word && vocab?.reading && vocab.word.includes(kanji.character),
+    kanji?.character && vocab?.word && vocab?.reading && vocab.word.includes(kanji.character)
+      && isQuizReading(vocab.word, vocab.reading),
   );
 }
 
@@ -387,6 +389,9 @@ export function classifyQuizError(error, data, httpStatus = 0) {
   }
   if (data.code === 'anthropic_overloaded') {
     return 'quizErrorOverloaded';
+  }
+  if (data.code === 'personal_limit_exceeded') {
+    return 'quizErrorPersonalLimit';
   }
   if (data.code === 'daily_limit_exceeded') {
     return 'quizErrorDailyLimit';

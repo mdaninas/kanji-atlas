@@ -16,16 +16,12 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { normalizeLanguage } from '../src/languages.js';
 
-import {
-  DEFAULT_MODEL,
-  generateKanjiReadingQuiz,
-  getAllowedModels,
-  prepareQuizDeck,
-  resolveModel,
-} from './kanjiReadingQuiz.js';
+import { DEFAULT_MODEL, getAllowedModels, resolveModel } from './claude.js';
+import { generateKanjiQuiz, prepareQuizDeck } from './kanjiReadingQuiz.js';
 import { loadLocalEnv } from './loadEnv.js';
 import { buildServerDeck } from './vocabLookup.js';
-import { checkDailyLimit, checkRateLimit, isProductionWithoutUpstash } from './rateLimit.js';
+import { checkRateLimit, isProductionWithoutUpstash, saveReport, spendDailyQuota } from './rateLimit.js';
+import { explainAnswer, generateStory, readMissedAnswer } from './studyHelp.js';
 
 loadLocalEnv();
 
@@ -40,8 +36,6 @@ const packageVersion = (() => {
     return process.env.npm_package_version || '0.0.0';
   }
 })();
-
-const MAX_BODY_SIZE = 1_000_000;
 
 export const app = new Hono();
 
@@ -191,15 +185,23 @@ function getAnthropicErrorResponse(error) {
   return null;
 }
 
-app.use(
+const LIMITED_PATHS = [
   '/api/generate-reading-quiz',
+  '/api/generate-story',
+  '/api/explain-answer',
+  '/api/report-question',
+];
+
+app.on(
+  'POST',
+  LIMITED_PATHS,
   bodyLimit({
     maxSize: 32 * 1024,
     onError: (c) => c.json({ code: 'body_too_large', error: 'Request body is too large.' }, 413),
   }),
 );
 
-app.post('/api/generate-reading-quiz', async (c, next) => {
+app.on('POST', LIMITED_PATHS, async (c, next) => {
   if (isProductionWithoutUpstash()) {
     return c.json(
       {
@@ -274,89 +276,133 @@ app.get('/api/version', (c) => {
   });
 });
 
-app.post('/api/generate-reading-quiz', async (c) => {
-  const requestId = c.get('requestId');
-
-  const contentLength = Number(c.req.header('content-length') || 0);
-  if (contentLength > MAX_BODY_SIZE) {
-    return c.json({ error: 'Request body is too large.' }, 413);
-  }
-
-  let body;
+async function readBody(c) {
   try {
-    body = await c.req.json();
+    const body = await c.req.json();
+    return body && typeof body === 'object' ? body : {};
   } catch {
-    return c.json({ error: 'Request body must be valid JSON.' }, 400);
+    return null;
   }
+}
 
-  const explanationLanguage = normalizeLanguage(body?.explanationLanguage);
-  let deck;
+function readDeck(body, language) {
   try {
-    deck = Array.isArray(body.selections) && body.selections.length > 0
-      ? buildServerDeck(body.selections, explanationLanguage)
+    const deck = Array.isArray(body.selections) && body.selections.length > 0
+      ? buildServerDeck(body.selections, language)
       : body.deck;
-    deck = prepareQuizDeck(deck, explanationLanguage);
+    return prepareQuizDeck(deck, language);
   } catch {
-    deck = [];
+    return [];
   }
+}
+
+/** Every check that must pass before money is spent. Returns the response that blocks, or null. */
+async function blockBeforePaying(c, kind, body) {
+  if (!process.env.ANTHROPIC_API_KEY) {
+    return c.json({ code: 'missing_api_key', error: 'ANTHROPIC_API_KEY is not configured.' }, 500);
+  }
+  if (!(await verifyTurnstileToken(body.turnstileToken))) {
+    return c.json({ code: 'bot_verification_failed', error: 'Bot verification failed.' }, 403);
+  }
+  return blockOverDailyQuota(c, kind);
+}
+
+async function blockOverDailyQuota(c, kind) {
+  let daily;
+  try {
+    daily = await spendDailyQuota(kind, getClientIp(c));
+  } catch (error) {
+    console.error(`[${c.get('requestId')}] rate limit backend error`, error);
+    return c.json({ code: 'rate_limit_unavailable', error: 'Rate limit service unavailable.' }, 503);
+  }
+  if (daily.success) return null;
+  c.header('Retry-After', String(daily.retryAfter));
+  return c.json(
+    daily.scope === 'personal'
+      ? { code: 'personal_limit_exceeded', error: 'Your daily limit has been reached.', retryAfter: daily.retryAfter }
+      : { code: 'daily_limit_exceeded', error: 'The daily limit has been reached.', retryAfter: daily.retryAfter },
+    429,
+  );
+}
+
+async function respondWithClaude(c, key, generate) {
+  try {
+    return c.json({ [key]: await generate() }, 200);
+  } catch (error) {
+    const anthropicError = getAnthropicErrorResponse(error);
+    if (anthropicError) return c.json(anthropicError.body, anthropicError.status);
+    console.error(`[${c.get('requestId')}] ${key} generation failed`, error);
+    return c.json(
+      { code: 'quiz_generation_failed', error: `Failed to generate a valid ${key}.` },
+      500,
+    );
+  }
+}
+
+const invalidJson = (c) => c.json({ error: 'Request body must be valid JSON.' }, 400);
+
+app.post('/api/generate-reading-quiz', async (c) => {
+  const body = await readBody(c);
+  if (!body) return invalidJson(c);
+  const explanationLanguage = normalizeLanguage(body.explanationLanguage);
+  const deck = readDeck(body, explanationLanguage);
   if (deck.length === 0) {
     return c.json({ error: 'deck must contain known kanji vocabulary.' }, 400);
   }
 
-  if (!process.env.ANTHROPIC_API_KEY) {
-    return c.json(
-      { code: 'missing_api_key', error: 'ANTHROPIC_API_KEY is not configured.' },
-      500,
-    );
+  return (await blockBeforePaying(c, 'quiz', body)) || respondWithClaude(c, 'quiz', () => generateKanjiQuiz({
+    deck,
+    questionType: body.questionType,
+    questionCount: Number(body.questionCount || 10),
+    explanationLanguage,
+    avoidSentences: body.avoidSentences,
+    model: body.model,
+  }));
+});
+
+app.post('/api/generate-story', async (c) => {
+  const body = await readBody(c);
+  if (!body) return invalidJson(c);
+  const explanationLanguage = normalizeLanguage(body.explanationLanguage);
+  const deck = readDeck(body, explanationLanguage);
+  if (deck.length === 0) {
+    return c.json({ error: 'deck must contain known kanji vocabulary.' }, 400);
   }
 
-  const turnstileOk = await verifyTurnstileToken(body.turnstileToken);
-  if (!turnstileOk) {
-    return c.json(
-      { code: 'bot_verification_failed', error: 'Bot verification failed.' },
-      403,
-    );
-  }
+  return (await blockBeforePaying(c, 'quiz', body))
+    || respondWithClaude(c, 'story', () => generateStory({ deck, explanationLanguage, model: body.model }));
+});
 
-  let daily;
+app.post('/api/explain-answer', async (c) => {
+  const body = await readBody(c);
+  if (!body) return invalidJson(c);
+  const missed = readMissedAnswer(body);
+  if (!missed) return c.json({ error: 'The answer does not match a known question.' }, 400);
+
+  return (await blockBeforePaying(c, 'explain', body)) || respondWithClaude(c, 'explanation', () => explainAnswer({
+    missed,
+    explanationLanguage: body.explanationLanguage,
+    model: body.model,
+  }));
+});
+
+app.post('/api/report-question', async (c) => {
+  const body = await readBody(c);
+  if (!body) return invalidJson(c);
+  const report = readMissedAnswer({ ...body, chosen: '-' });
+  if (!report) return c.json({ error: 'The question is not known.' }, 400);
+  const { word, reading, sentence, correct, type } = report;
+  const choices = (Array.isArray(body.choices) ? body.choices : [])
+    .slice(0, 4)
+    .map((choice) => String(choice).slice(0, 40));
+
+  const blocked = await blockOverDailyQuota(c, 'report');
+  if (blocked) return blocked;
   try {
-    daily = await checkDailyLimit();
+    await saveReport({ at: new Date().toISOString(), type, word, reading, sentence, correct, choices });
+    return c.json({ ok: true }, 200);
   } catch (error) {
-    console.error(`[${requestId}] rate limit backend error`, error);
-    return c.json(
-      { code: 'rate_limit_unavailable', error: 'Rate limit service unavailable.' },
-      503,
-    );
-  }
-  if (!daily.success) {
-    c.header('Retry-After', String(daily.retryAfter));
-    return c.json(
-      {
-        code: 'daily_limit_exceeded',
-        error: 'The daily quiz limit has been reached.',
-        retryAfter: daily.retryAfter,
-      },
-      429,
-    );
-  }
-
-  try {
-    const quiz = await generateKanjiReadingQuiz({
-      deck,
-      questionCount: Number(body.questionCount || 10),
-      explanationLanguage,
-      model: body.model,
-    });
-    return c.json({ quiz }, 200);
-  } catch (error) {
-    const anthropicError = getAnthropicErrorResponse(error);
-    if (anthropicError) {
-      return c.json(anthropicError.body, anthropicError.status);
-    }
-    console.error(`[${requestId}] quiz generation failed`, error);
-    return c.json(
-      { code: 'quiz_generation_failed', error: 'Failed to generate a valid quiz from the selected vocabulary.' },
-      500,
-    );
+    console.error(`[${c.get('requestId')}] saving a report failed`, error);
+    return c.json({ code: 'report_failed', error: 'The report could not be saved.' }, 503);
   }
 });
