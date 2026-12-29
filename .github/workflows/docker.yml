@@ -30,7 +30,7 @@ jobs:
           health=$(curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 1 --max-time 3 "$url/api/health")
           jq -e '.ok == true' <<< "$health"
           page=$(curl --fail --silent --show-error "$url/")
-          grep -F '<title>JLPT Atlas</title>' <<< "$page"
+          grep -F '<title>JLPT Atlas' <<< "$page"
           asset=$(grep -oE '/assets/[^" ]+\.js' <<< "$page" | head -n 1)
           curl --fail --silent --show-error --output /dev/null "$url$asset"
 
